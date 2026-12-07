@@ -28,9 +28,19 @@
 1. **One page.** The agents' live actions on the left; your total money and each won or lost trade on the right.
 2. **Buyer** (always one): follows on-chain buys of big public trader wallets and buys right away when one is positive.
 3. **Managers** (one, then a second when more coins are open): watch every coin you hold and sell on their own at a good profit, at a stop, or when it smells like a rug pull.
-4. **Your machine, your keys.** The wallet is created locally (12 words, OS keychain). No Profito server, no account, no fees: you pay only your own AI and data usage, directly to those providers.
+4. **Your machine, your keys.** The wallet is created locally (12 words, OS keychain). No Profito server, no account, no fees: you pay only the third-party fees of your trades and, optionally, your own AI usage (see "What it costs").
 5. **Your phone is a remote.** "Conectar móvil" shows a QR; the phone (iPhone or Android, no app store) can Pausar, Vender todo and change the risk. Money, live mode and the recovery phrase stay on the computer. No Profito server in between ([docs/REMOTO.md](docs/REMOTO.md)).
 6. **Setup is one sheet flow:** wallet, optional AI key (Typesafe), data (free public RPC + DexScreener by default, Helius optional), add money (send USDC or open an external on-ramp), and the agents start.
+
+## What it costs
+
+| Item | Cost to you |
+|---|---|
+| Profito | **0 $**. No fee, no subscription, no account, no Profito server. Profito never holds, proxies or converts your money. |
+| AI (optional) | Your own Typesafe key (console.typesafe.ai/keys). The AI is asked only on events (a new callout, a held coin that moved a lot, a risk signal, a sell decision), never on a timer: normally **< 1 $/month**. Set `usage.monthly_cap_usd` in `profito.toml` to stop it at a limit. No key = fixed rules, **0 $**. |
+| Market and wallet data | **0 $**: public Solana RPC + DexScreener. Optional free Helius key for faster wallet tracking (no card). |
+| Swaps | Jupiter free API (`api.jup.ag`, keyless or a free key). Profito requests **no platform fee**; the only fees are third parties': Solana network fee ~0,001 $ per transaction (minimal priority fee, no Jito tip by default) plus the pool fee (about 0,25 to 1,25 %). |
+| Adding money | Sending USDC/SOL from your exchange to your wallet is free. An external card/Apple Pay on-ramp is optional and charges its own fee. |
 
 ## Install
 

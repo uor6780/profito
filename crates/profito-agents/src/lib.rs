@@ -12,7 +12,7 @@ pub mod engine;
 pub mod rules;
 pub mod strategy;
 
-pub use advisor::{Advisor, DynamicAdvisor, RuleAdvisor, TypesafeAdvisor, Verdict};
+pub use advisor::{held_coin_event, Advisor, AiEvent, DynamicAdvisor, RuleAdvisor, TypesafeAdvisor, Verdict};
 pub use diversity::{DiversifiedSource, Diversity};
 pub use engine::{Engine, SellError};
 pub use strategy::{Action, BuyerStrategy, ManagerStrategy, Order, Strategy};

@@ -67,6 +67,10 @@ size_jitter_pct = 0.15       # each buy is 85..100 % of the planned size (never 
 # rpc_usd_per_million_calls = 0.0     # your paid RPC price, to turn the call counter into dollars (0 = count only)
 
 [typesafe]                   # the API key is NEVER stored here: paste it in the app (keychain) or export TYPESAFE_API_KEY=...
+                             # The AI is asked ONLY on events (new callout, held coin moved a lot / risk signal, sell decision), never on a timer.
+                             # Typical cost < 1 $/month. Set [usage] monthly_cap_usd to stop it at a limit. No key = fixed rules, 0 $.
+min_secs_between_calls_per_coin = 60   # the same coin is not asked about more than once a minute
+held_move_pct = 0.08         # a held coin triggers a new question only after an 8 % price move
 base_url = "https://api.typesafe.ai"
 model = "jev-latest"
 api_key_env = "TYPESAFE_API_KEY"
@@ -82,7 +86,8 @@ port = 8787
 [solana]
 # rpc_url = "https://api.mainnet-beta.solana.com"   # public RPC is rate-limited; use your own. Can also be changed in the app.
 # ws_url = "wss://..."         # optional WebSocket for instant wallet tracking (derived from a Helius rpc_url)
-# jupiter_url = "https://lite-api.jup.ag/swap/v1"
+# jupiter_url = "https://api.jup.ag/swap/v1"   # free gateway (lite-api.jup.ag is retired). No platform fee is ever requested.
+# jupiter_api_key_env = "JUPITER_API_KEY"      # optional FREE key from developers.jup.ag (export it as this variable): 1 request/s instead of 0,5
 
 [live]
 # buy_slippage_bps = 300       # max slippage per swap, basis points (hard ceiling 2500)
@@ -92,8 +97,8 @@ port = 8787
 # max_sol_per_tx = 0.1         # hard cap on SOL leaving the wallet in one transaction (fees, rent)
 # min_sol_reserve = 0.01       # SOL always kept for fees
 # max_usd_per_buy = 500.0      # absolute cap per buy, whatever the risk level says
-# priority_level = "high"      # Jupiter priority-fee level: min | low | medium | high | veryHigh
-# priority_fee_max_lamports = 200000
+# priority_level = "min"       # min | low = small fixed fee (default, ~0,001 $) · medium | high | veryHigh = dynamic, capped below. No Jito tip.
+# priority_fee_max_lamports = 5000   # raise (e.g. "high" + 200000) only if buys keep missing blocks
 # confirm_timeout_secs = 60
 # sell_retries = 3
 # extra_allowed_programs = []  # extra program ids the signing guard accepts

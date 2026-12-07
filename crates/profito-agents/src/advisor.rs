@@ -4,9 +4,38 @@ use profito_config::{Caller, Config};
 use profito_core::{Quote, Usage};
 use profito_typesafe::{Client, Error as TsError, Question, SystemOneRequest};
 use serde_json::json;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+/// Why the AI may be asked. It is NEVER asked on a fixed timer: no event, no call (that keeps it under ~1 $/month).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AiEvent {
+    /// A big trader just bought a coin we might copy.
+    NewCallout,
+    /// A held coin moved a lot since the last question.
+    HeldMove,
+    /// A risk signal on a held coin (liquidity drop, sudden dump, rug heuristic near its limit).
+    RiskSignal,
+    /// About to decide a sale.
+    SellDecision,
+}
+
+/// For a HELD coin: the event worth asking the AI about, if any. `last_asked_price` is the price when it was last asked
+/// (or the entry price). Quiet markets return `None`, so a held coin costs nothing while nothing happens.
+pub fn held_coin_event(last_asked_price: f64, price: f64, move_pct: f64, risk_signal: bool, selling: bool) -> Option<AiEvent> {
+    if selling {
+        return Some(AiEvent::SellDecision);
+    }
+    if risk_signal {
+        return Some(AiEvent::RiskSignal);
+    }
+    if last_asked_price > 0.0 && price > 0.0 && ((price - last_asked_price) / last_asked_price).abs() >= move_pct {
+        return Some(AiEvent::HeldMove);
+    }
+    None
+}
 
 #[derive(Debug, Clone)]
 pub struct Verdict {
@@ -54,11 +83,13 @@ pub struct TypesafeAdvisor {
     model: String,
     broken: AtomicBool,
     usage: Option<Arc<Usage>>,
+    /// Last AI verdict per coin: asked again within the cooldown, the same answer is reused instead of paying for another call.
+    recent: Mutex<HashMap<String, (Instant, Verdict)>>,
 }
 
 impl TypesafeAdvisor {
     pub fn new(client: Client, model: &str) -> Self {
-        Self { client, model: model.into(), broken: AtomicBool::new(false), usage: None }
+        Self { client, model: model.into(), broken: AtomicBool::new(false), usage: None, recent: Mutex::new(HashMap::new()) }
     }
     /// Meter every call, and stop calling the AI once the monthly spending cap is reached.
     pub fn with_usage(mut self, usage: Arc<Usage>) -> Self {
@@ -92,9 +123,26 @@ impl Advisor for TypesafeAdvisor {
         if self.usage.as_ref().is_some_and(|u| u.ai_blocked()) { "regla fija (tope de gasto)".into() } else { "Typesafe".into() }
     }
     async fn judge(&self, cfg: &Config, q: &Quote, caller: &Caller) -> Verdict {
+        // The buyer only calls this for a new callout: that is the event.
+        self.judge_on(Some(AiEvent::NewCallout), cfg, q, caller).await
+    }
+}
+
+impl TypesafeAdvisor {
+    /// The only door to the AI. `event == None` (a timer tick, a refresh) never reaches the network.
+    pub async fn judge_on(&self, event: Option<AiEvent>, cfg: &Config, q: &Quote, caller: &Caller) -> Verdict {
         let rule = rule_verdict(cfg, q);
+        if event.is_none() {
+            return Verdict { reason: format!("{} (sin evento: regla fija)", rule.reason), ..rule };
+        }
         if !rule.buy || self.broken.load(Ordering::Relaxed) {
             return rule;
+        }
+        let cooldown = Duration::from_secs(cfg.typesafe.min_secs_between_calls_per_coin);
+        if let Some((t, v)) = self.recent.lock().unwrap_or_else(|e| e.into_inner()).get(&q.coin.mint) {
+            if t.elapsed() < cooldown {
+                return v.clone();
+            }
         }
         if self.usage.as_ref().is_some_and(|u| u.ai_blocked()) {
             return Verdict { reason: format!("{} (tope de gasto de IA alcanzado: regla fija)", rule.reason), ..rule };
@@ -113,7 +161,11 @@ impl Advisor for TypesafeAdvisor {
                 let momentum = (score / 3.0).clamp(0.0, 1.0);
                 let buy = p_rug <= cfg.typesafe.max_rug_prob && momentum >= cfg.typesafe.min_momentum;
                 let summary = format!("IA: {} % de estafa · impulso {}/3", (p_rug * 100.0).round(), format!("{score:.1}").replace('.', ","));
-                Verdict { buy, reason: if buy { format!("{summary} · {}", rule.reason) } else { summary }, confidence: momentum * (1.0 - p_rug) }
+                let v = Verdict { buy, reason: if buy { format!("{summary} · {}", rule.reason) } else { summary }, confidence: momentum * (1.0 - p_rug) };
+                let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
+                recent.retain(|_, (t, _)| t.elapsed() < cooldown);
+                recent.insert(q.coin.mint.clone(), (Instant::now(), v.clone()));
+                v
             }
             Err(e) => {
                 if matches!(e, TsError::Http(401 | 403, _)) {
@@ -196,6 +248,73 @@ mod tests {
         d.set(Arc::new(Always(false)));
         assert!(!d.judge(&cfg, &quote(), &c).await.buy);
         assert_eq!(d.name(), "always false");
+    }
+
+    /// A local port that counts connection attempts: proves whether the AI client touched the network.
+    fn counting_port() -> (std::net::TcpListener, String) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.set_nonblocking(true).unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        (l, url)
+    }
+    fn attempts(l: &std::net::TcpListener) -> usize {
+        let mut n = 0;
+        while l.accept().is_ok() {
+            n += 1;
+        }
+        n
+    }
+
+    #[tokio::test]
+    async fn the_ai_is_not_called_without_an_event() {
+        let (l, url) = counting_port();
+        let c = Client::new(&url, profito_typesafe::Secret::new("k"), Duration::from_millis(300)).unwrap();
+        let a = TypesafeAdvisor::new(c, "jev-latest");
+        let (cfg, caller) = (Config::default(), Caller::default());
+        let v = a.judge_on(None, &cfg, &quote(), &caller).await;
+        assert!(v.buy && v.reason.contains("sin evento"), "{}", v.reason);
+        assert_eq!(attempts(&l), 0, "no event: not even a connection");
+        a.judge_on(Some(AiEvent::NewCallout), &cfg, &quote(), &caller).await;
+        assert_eq!(attempts(&l), 1, "a new callout is an event");
+    }
+
+    #[tokio::test]
+    async fn the_same_coin_is_not_asked_twice_inside_the_cooldown() {
+        use profito_typesafe::{Client as C, Secret};
+        // answer the first request with a valid reply, count connections
+        let srv = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", srv.local_addr().unwrap());
+        let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let h = hits.clone();
+        std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            for s in srv.incoming() {
+                let mut s = s.unwrap();
+                h.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 8192];
+                let _ = s.read(&mut buf);
+                let body = r#"{"model":"jev","answers":{"rug":{"type":"noul","noul":0.1},"momentum":{"type":"score","score":3.0}},"usage":{"input_tokens":500,"output_tokens":0}}"#;
+                let _ = write!(s, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
+            }
+        });
+        let a = TypesafeAdvisor::new(C::new(&url, Secret::new("k"), Duration::from_secs(2)).unwrap(), "jev-latest");
+        let (cfg, caller) = (Config::default(), Caller::default());
+        let first = a.judge_on(Some(AiEvent::NewCallout), &cfg, &quote(), &caller).await;
+        assert!(first.reason.starts_with("IA:"), "{}", first.reason);
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        let again = a.judge_on(Some(AiEvent::NewCallout), &cfg, &quote(), &caller).await;
+        assert_eq!(again.reason, first.reason);
+        assert_eq!(hits.load(Ordering::SeqCst), 1, "same coin inside the cooldown: the answer is reused, no second call");
+    }
+
+    #[test]
+    fn held_coins_only_raise_events_when_something_happens() {
+        assert_eq!(held_coin_event(1.0, 1.02, 0.08, false, false), None, "a quiet market is free");
+        assert_eq!(held_coin_event(1.0, 1.09, 0.08, false, false), Some(AiEvent::HeldMove));
+        assert_eq!(held_coin_event(1.0, 0.90, 0.08, false, false), Some(AiEvent::HeldMove));
+        assert_eq!(held_coin_event(1.0, 1.0, 0.08, true, false), Some(AiEvent::RiskSignal));
+        assert_eq!(held_coin_event(1.0, 1.0, 0.08, false, true), Some(AiEvent::SellDecision));
+        assert_eq!(held_coin_event(0.0, 1.0, 0.08, false, false), None);
     }
 
     #[tokio::test]

@@ -98,22 +98,21 @@ function importWallet() {
         W = r.data.wallet; F.setup("ai"); }; } });
 }
 const open_ = (target) => E.api("POST", "/api/setup/open", { target }).then((r) => { if (!r.ok) toast(r.error); return r; });
-const HELIUS_CMDS = "npx helius-cli keygen\nnpx helius-cli signup\nnpx helius-cli pay";
 async function aiStep() {
   loading("IA y datos", { step: `3 de ${TOTAL}` });
   const r = await E.api("GET", "/api/setup"), st = r.ok ? r.data : { ai: {}, data: {}, wallet: {} };
   const paint = (st) => sheet.open({ title: "IA y datos", step: `3 de ${TOTAL}`,
-    body: `<div class="costs">${kv("Wallet", st.wallet && st.wallet.address ? esc(short(st.wallet.address)) : "sin wallet")}${kv("Profito", "0 $")}</div>
+    body: `<div class="costs">${kv("Wallet", st.wallet && st.wallet.address ? esc(short(st.wallet.address)) : "sin wallet")}${kv("Profito", "0 $")}${kv("IA", "tu clave de Typesafe, normalmente < 1 $/mes, o gratis sin IA")}${kv("Red Solana", "~0,001 $ por operación + comisión del pool")}</div>
       <div class="sec-t">IA que decide (opcional)</div>
       ${st.ai.hasKey ? `<div class="wallet"><span>Clave de Typesafe guardada</span><b>Decide: ${esc(st.ai.advisor)}</b></div>`
-        : `<p class="hint">Sin clave, el Agente de compra usa una regla fija. Con clave, decide la IA (≈ 1–3 $/mes que cobra Typesafe directamente a tu tarjeta).</p>
+        : `<p class="hint">Sin clave, el Agente de compra usa una regla fija. Con clave, decide la IA: solo se consulta cuando hay un aviso o un movimiento fuerte, normalmente < 1 $/mes que cobra Typesafe a tu cuenta. Consigue la clave en console.typesafe.ai/keys.</p>
            <div class="field"><label class="field__label" for="tk">Clave de Typesafe</label><input class="input" id="tk" type="password" autocomplete="off" spellcheck="false" placeholder="Pégala aquí"></div>
            <div class="two"><button class="btn btn--secondary btn--sm" id="tc">Abrir consola</button><button class="btn btn--primary btn--sm" id="ts" disabled>Guardar clave</button></div>`}
       <div class="sec-t">Datos de mercado y wallets</div>
       <div class="wallet"><span>${st.data.custom ? "Tu proveedor propio" : "Gratis: RPC público + DexScreener"}</span><b>${st.data.custom ? (st.data.instant ? "en directo" : "activo") : "por defecto"}</b></div>
-      ${st.data.custom ? "" : `<button class="link" id="hu">Quiero más rapidez (Helius, opcional)</button><div id="hbox" hidden>
-        <p class="hint hint--sm">Helius da la clave por línea de comandos y se paga en USDC desde tu wallet (≈ 10 $ únicos). Ejecuta estos pasos en una terminal y pega la clave:</p>
-        <pre class="cmd" id="hcmd">${esc(HELIUS_CMDS)}</pre><div class="two"><button class="btn btn--secondary btn--sm" id="hcp">Copiar comandos</button><button class="btn btn--secondary btn--sm" id="hdoc">Ver guía</button></div>
+      ${st.data.custom ? "" : `<button class="link" id="hu">Quiero más rapidez (Helius gratis, opcional)</button><div id="hbox" hidden>
+        <p class="hint hint--sm">El plan gratis de Helius no pide tarjeta: crea una cuenta, copia tu clave de API y pégala aquí. Sin clave sigues con el RPC público gratis.</p>
+        <div class="two"><button class="btn btn--secondary btn--sm" id="hdoc">Crear cuenta gratis</button></div>
         <div class="field"><label class="field__label" for="hk">Clave de Helius</label><input class="input" id="hk" type="password" autocomplete="off" spellcheck="false" placeholder="Pégala aquí"></div>
         <button class="btn btn--primary btn--sm" id="hs" disabled>Comprobar y guardar</button></div>`}
       ${errBox()}`,
@@ -127,7 +126,7 @@ async function aiStep() {
           if (!r.ok) { go.textContent = "Guardar clave"; return showErr(b, r.error); } if (r.data.warning) toast(r.data.warning); reload(); }); }
       const hu = $("#hu", b); if (hu) { hu.onclick = () => { $("#hbox", b).hidden = false; hu.hidden = true; setTimeout(() => $("#hbox", b).scrollIntoView({ block: "nearest", behavior: "smooth" }), 30); };
         const hk = $("#hk", b); hk.oninput = () => { $("#hs", b).disabled = hk.value.trim().length < 8; };
-        on(b, "hcp", () => copy(HELIUS_CMDS, "Comandos copiados")); on(b, "hdoc", () => open_("helius"));
+        on(b, "hdoc", () => open_("helius"));
         on(b, "hs", async () => { const go = $("#hs", b); go.disabled = true; go.textContent = "Comprobando…"; showErr(b, ""); const r = await E.api("POST", "/api/setup/data", { key: hk.value }); hk.value = "";
           if (!r.ok) { go.textContent = "Comprobar y guardar"; return showErr(b, r.error); } toast("Datos mejorados"); reload(); }); }
     } });
@@ -236,16 +235,16 @@ F.add = async (first, tab) => {
   const w = await getWallet();
   if (!w.exists) return sheet.open({ title: "Añadir dinero", body: `<p class="lead">Primero crea o importa tu wallet: ahí es donde recibirás el dinero.</p>`, foot: `${primary("new", "Crear wallet")}${second("imp", "Importar wallet")}`, mount: (b) => { on(b, "new", () => F.setup("backup")); on(b, "imp", () => F.setup("import")); } });
   const addr = w.address || "";
-  sheet.open({ title: "Añadir dinero", step: first ? `4 de ${TOTAL}` : "", body: `<div class="seg" id="dt"><button data-t="send">Enviar</button><button data-t="buy">Comprar</button></div><div class="col" id="dpane"></div>`,
+  sheet.open({ title: "Añadir dinero", step: first ? `4 de ${TOTAL}` : "", body: `<div class="seg" id="dt"><button data-t="send">Enviar (gratis)</button><button data-t="buy">Comprar</button></div><div class="col" id="dpane"></div>`,
     foot: `${primary("go", "")}${first ? text("later", "") : ""}`, mount: (b) => {
       const pane = $("#dpane", b), go = $("#go", b), later = $("#later", b);
       const paint = () => { $$("#dt button", b).forEach((x) => x.setAttribute("aria-pressed", x.dataset.t === D.tab));
-        if (D.tab === "buy") { pane.innerHTML = `<p class="lead">Compra USDC con tarjeta o Apple Pay en un proveedor externo. Se abre en tu navegador con tu dirección ya puesta (solo red Solana).</p><p class="hint">El proveedor cobra su comisión y puede pedirte verificar tu identidad: es cosa suya, Profito no interviene ni cobra nada. Suele haber un mínimo de 20–30 $; para menos, envía USDC desde un exchange.</p>`;
+        if (D.tab === "buy") { pane.innerHTML = `<p class="lead">Lo más barato es enviar USDC o SOL desde tu exchange (gratis, pestaña Enviar). Si no tienes, puedes comprar USDC con tarjeta o Apple Pay en un proveedor externo. Se abre en tu navegador con tu dirección ya puesta (solo red Solana).</p><p class="hint">El proveedor cobra su comisión y puede pedirte verificar tu identidad: es cosa suya, Profito no interviene ni cobra nada. Suele haber un mínimo de 20–30 $; para menos, envía USDC desde un exchange.</p>`;
           go.textContent = "Abrir proveedor en el navegador"; go.disabled = !addr; go.onclick = () => open_("onramp"); if (later) later.textContent = "Continuar sin añadir dinero"; return; }
         pane.innerHTML = `<div class="chips">${[["usdc", "USDC"], ["sol", "SOL"]].map(([k, t]) => `<button class="fchip fchip--coin" data-c="${k}" aria-pressed="${D.coin === k}"><img class="coin coin--xs" src="vendor/logos/${k}.svg" alt="${t}">${t}</button>`).join("")}</div>
           ${w.unlocked || w.address ? qrSvg(w.qr) : ""}<div class="addr"><span>${esc(addr.slice(0, 22))}<br>${esc(addr.slice(22))}</span><button class="btn btn--secondary btn--sm" id="cp">Copiar</button></div>
           <p class="err">Solo red Solana. Otras redes se pierden.</p>
-          <div class="costs">${kv("Profito", "0 $")}${kv("Para operar", "USDC (las compras) y ≈ 0,05 SOL (comisiones)")}${kv("Llega en", "unos segundos")}</div>`;
+          <div class="costs">${kv("Profito", "0 $")}${kv("Red Solana", "~0,001 $ por operación + comisión del pool")}${kv("Para operar", "USDC (las compras) y ≈ 0,05 SOL (comisiones)")}${kv("Llega en", "unos segundos")}</div>`;
         $$(".fchip", pane).forEach((x) => x.onclick = () => { D.coin = x.dataset.c; paint(); }); $("#cp", pane).onclick = () => copy(addr, "Dirección copiada");
         go.textContent = first ? "Ya he enviado el dinero" : "Cerrar"; go.disabled = !addr; go.onclick = () => (first ? F.setup("cfg") : sheet.close()); if (later) later.textContent = "Más tarde"; };
       $$("#dt button", b).forEach((x) => x.onclick = () => { D.tab = x.dataset.t; paint(); }); on(b, "later", () => F.setup("cfg")); paint(); } });
@@ -337,7 +336,7 @@ F.logs = () => { const rows = E.feed.slice(0, 80).map((r) => [new Date(r.ts).toL
     foot: second("cp", "Copiar"), mount: (b) => on(b, "cp", () => copy(rows.map((r) => r.filter(Boolean).join(" · ")).join("\n"), "Copiado"))}); };
 
 /* honest placeholders for what is not built yet */
-F.usage = () => sheet.open({ title: "Uso", body: `<p class="lead">Profito es gratis. La IA opcional (Typesafe) la cobra su proveedor directamente, con tu propia clave.</p><p class="hint">El contador de gasto llega en una versión posterior.</p>`, foot: second("ok", "Cerrar"), mount: (b) => on(b, "ok", sheet.close) });
+F.usage = () => sheet.open({ title: "Uso", body: `<p class="lead">Profito: 0 $. IA: tu clave de Typesafe, normalmente < 1 $/mes, o gratis sin IA.</p><p class="hint">El contador de gasto llega en una versión posterior.</p>`, foot: second("ok", "Cerrar"), mount: (b) => on(b, "ok", sheet.close) });
 F.pair = () => sheet.open({ title: "Conectar móvil", body: `<p class="lead">Controlar Profito desde el móvil llega en una versión posterior.</p><p class="hint">Por seguridad, hoy Profito solo se puede controlar desde este ordenador.</p>`, foot: second("ok", "Cerrar"), mount: (b) => on(b, "ok", sheet.close) });
 
 /* mode banner + first-run hooks */

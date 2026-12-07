@@ -205,7 +205,7 @@ mod tests {
     fn the_policy_caps_sol_out_and_priority_fee_from_config() {
         let p = lim().policy();
         assert_eq!(p.max_lamports_out, 100_000_000); // 0.1 SOL
-        assert_eq!(p.max_priority_lamports, 220_000); // 200k + 10 %
+        assert_eq!(p.max_priority_lamports, 5_500); // 5k (default) + 10 %
         assert!(p.token_transfer_dests.is_none(), "swaps never transfer tokens");
         let c = LiveCfg { extra_allowed_programs: vec![profito_wallet::tx::WSOL.into(), "garbage".into()], ..Default::default() };
         assert_eq!(LiveLimits::new(&c).policy().allowed_programs.len(), p.allowed_programs.len() + 1);

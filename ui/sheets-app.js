@@ -14,13 +14,13 @@ F.usage = () => {
   sheet.open({ title: "Uso", body: `<div class="total"><small>Este mes</small><b>${usd(tot)}</b></div>
       <div class="meter"><i style="width:${Math.min(100, (tot / S.cap) * 100)}%"></i></div><p class="hint hint--sm meter__t" id="mt">de ${S.cap ? usd(S.cap, 0) : "sin"} límite</p>
       <div class="costs">${kv(`IA · ${USE.tokens} tokens`, usd(USE.ai))}${kv("Datos de Solana", usd(USE.data))}${kv("Profito", "0 $")}</div>
-      <div class="wallet"><span>Tarjeta •••• 4242</span><b>Cobro directo de los proveedores</b></div>
+      <div class="wallet"><span>Sin tarjeta en Profito</span><b>La IA la cobra Typesafe con tu clave</b></div>
       <div class="sec-t">Límite de gasto al mes</div>
       <div class="quick" id="cap">${[3, 5, 10, 0].map((v) => `<button class="btn btn--secondary btn--sm" data-v="${v}" aria-pressed="${v === S.cap}">${v ? v + " $" : "Sin límite"}</button>`).join("")}</div>
       <p class="hint hint--sm">Al llegar al límite, el Agente de compra se detiene. Los de venta siguen.</p>`,
-    foot: `${primary("ok", "Guardar límite")}${text("card", "Cambiar tarjeta")}`,
+    foot: `${primary("ok", "Guardar límite")}`,
     mount: (b) => { let cap = S.cap; $$("#cap .btn", b).forEach((x) => x.onclick = () => { cap = +x.dataset.v; $$("#cap .btn", b).forEach((y) => y.setAttribute("aria-pressed", y === x)); $("#mt", b).textContent = `de ${cap ? usd(cap, 0) : "sin"} límite`; $(".meter i", b).style.width = Math.min(100, (tot / (cap || 1e9)) * 100) + "%"; });
-      on(b, "ok", () => { S.cap = cap; sheet.close(); toast(cap ? `Límite de ${usd(cap, 0)} al mes guardado` : "Sin límite de gasto"); }); on(b, "card", () => F.setup("ai", { filled: true })); } });
+      on(b, "ok", () => { S.cap = cap; sheet.close(); toast(cap ? `Límite de ${usd(cap, 0)} al mes guardado` : "Sin límite de gasto"); }); } });
 };
 
 /* ───────── Tu wallet ───────── */

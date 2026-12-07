@@ -60,7 +60,8 @@ impl Services {
         let url = store.get_setting(SETTING_RPC).ok().flatten().filter(|u| valid_rpc_url(u)).unwrap_or_else(|| cfg.solana.rpc_url.clone());
         let rpc_calls = Arc::new(AtomicU64::new(0));
         let rpc = Rpc::with_counter(&url, rpc_calls.clone()).map_err(|e| e.to_string())?;
-        let jup = Jupiter::new(&cfg.solana.jupiter_url).map_err(|e| e.to_string())?;
+        let jup_key = std::env::var(&cfg.solana.jupiter_api_key_env).ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty());
+        let jup = Jupiter::new(&cfg.solana.jupiter_url, jup_key.as_deref()).map_err(|e| e.to_string())?;
         Ok(Arc::new(Services { cfg, store, wallet, jup, tx_lock: tokio::sync::Mutex::new(()), restart: Notify::new(), rpc: RwLock::new(rpc), rpc_calls, prepared: Mutex::new(HashMap::new()), cache: Mutex::new(None), poll: Duration::from_secs(1) }))
     }
     /// For tests: faster polling.

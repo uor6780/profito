@@ -42,7 +42,7 @@ How it works in live mode:
 
 - The money is **the USDC in your wallet**. A buy is a Jupiter swap USDC -> coin sized by your risk level (10/20/30 %
   of the total, capped by `live.max_usd_per_buy`); a sell is coin -> USDC. SOL pays network fees only.
-- Everything is signed **locally**. Jupiter (`lite-api.jup.ag`, no key needed) only quotes and builds the transaction;
+- Everything is signed **locally**. Jupiter (`api.jup.ag/swap/v1`, free, no key needed; no platform fee is ever requested) only quotes and builds the transaction;
   Profito never trusts it blindly (see "Safety limits").
 - Balances and confirmation come from the Solana RPC (`solana.rpc_url`, default the public mainnet RPC, which is
   rate-limited: use your own for serious use; change it in Ajustes avanzados or `profito.toml`).

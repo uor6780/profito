@@ -1,13 +1,13 @@
 //! First-run setup ("one card, one block"), as automated as it truly can be today.
 //!
 //! * `GET  /api/setup`: what is already configured (wallet, AI key, data source, funding link, done flag)
-//! * `POST /api/setup/data`: optional paid data upgrade. Paste a Helius key; it is checked with one cheap call
+//! * `POST /api/setup/data`: optional faster data (Helius FREE tier, no card). Paste a Helius key; it is checked with one cheap call
 //!   (`getBlockHeight`) and only then stored (as the RPC address, never shown or logged)
 //! * `POST /api/setup/open`: opens a FIXED set of pages in the system browser (never a URL from the page)
 //! * `POST /api/setup/finish`: marks setup done and (re)starts the agents; paper mode unless you switched it on
 //!
 //! The AI key goes through `POST /api/ai/key` (already validated against Typesafe with `GET /v1/models`).
-//! Nothing here can create accounts or pay: Typesafe has no key/payment API and Helius signup happens in its own CLI.
+//! Nothing here can create accounts or pay: Typesafe has no key/payment API and Helius signup happens on its own (free) dashboard.
 use crate::{err, ok, sensitive, AppState};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
@@ -23,7 +23,7 @@ use std::time::Duration;
 /// Settings key: the first-run sheets are done (or skipped on purpose).
 pub const SETTING_SETUP_DONE: &str = "setup_done";
 const TYPESAFE_CONSOLE: &str = "https://console.typesafe.ai/keys";
-const HELIUS_DOCS: &str = "https://www.helius.dev/docs/agents/cli";
+const HELIUS_DOCS: &str = "https://dashboard.helius.dev/signup";
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new().route("/api/setup", get(status)).route("/api/setup/data", post(data)).route("/api/setup/open", post(open)).route("/api/setup/finish", post(finish))
@@ -65,7 +65,7 @@ async fn status(State(st): State<AppState>) -> Response {
         "data": data_json(&st),
         "market": snap["meta"]["market"],
         "hasOnramp": onramp.is_some(),
-        "helius": {"steps": ["npx helius-cli keygen", "npx helius-cli signup", "npx helius-cli pay"], "docs": HELIUS_DOCS},
+        "helius": {"free": true, "docs": HELIUS_DOCS},
     }))
 }
 

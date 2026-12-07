@@ -306,10 +306,14 @@ pub struct TypesafeCfg {
     pub max_rug_prob: f64,
     /// Do not buy if the AI momentum score (0..1) is below this.
     pub min_momentum: f64,
+    /// The AI is asked about the same coin at most once in this many seconds (events only; never on a timer).
+    pub min_secs_between_calls_per_coin: u64,
+    /// Held coins: ask the AI again only if the price moved at least this much (fraction) since the last question.
+    pub held_move_pct: f64,
 }
 impl Default for TypesafeCfg {
     fn default() -> Self {
-        Self { base_url: "https://api.typesafe.ai".into(), model: "jev-latest".into(), api_key_env: "TYPESAFE_API_KEY".into(), timeout_secs: 8, max_rug_prob: 0.35, min_momentum: 0.5 }
+        Self { base_url: "https://api.typesafe.ai".into(), model: "jev-latest".into(), api_key_env: "TYPESAFE_API_KEY".into(), timeout_secs: 8, max_rug_prob: 0.35, min_momentum: 0.5, min_secs_between_calls_per_coin: 60, held_move_pct: 0.08 }
     }
 }
 
@@ -361,14 +365,16 @@ pub const HARD_MAX_SLIPPAGE_BPS: u32 = 2500;
 pub struct SolanaCfg {
     /// Solana JSON-RPC endpoint. The default is the public mainnet RPC (rate limited: use your own for serious use).
     pub rpc_url: String,
-    /// Jupiter swap API base (quote + swap). The default needs no key.
+    /// Jupiter swap API base (quote + swap). The default (api.jup.ag, free) needs no key; `lite-api.jup.ag` is retired and is rewritten.
     pub jupiter_url: String,
+    /// Name of the environment variable that may hold a FREE Jupiter key (developers.jup.ag): doubles the rate limit. Optional; never stored here.
+    pub jupiter_api_key_env: String,
     /// Optional WebSocket endpoint (wss://...) for instant wallet tracking. Derived from `rpc_url` when you use your own RPC.
     pub ws_url: Option<String>,
 }
 impl Default for SolanaCfg {
     fn default() -> Self {
-        Self { rpc_url: "https://api.mainnet-beta.solana.com".into(), jupiter_url: "https://lite-api.jup.ag/swap/v1".into(), ws_url: None }
+        Self { rpc_url: "https://api.mainnet-beta.solana.com".into(), jupiter_url: "https://api.jup.ag/swap/v1".into(), jupiter_api_key_env: "JUPITER_API_KEY".into(), ws_url: None }
     }
 }
 
@@ -389,7 +395,8 @@ pub struct LiveCfg {
     pub min_sol_reserve: f64,
     /// Extra cap on the size of one buy in USD, on top of the % of your total from the risk level.
     pub max_usd_per_buy: f64,
-    /// Jupiter priority-fee level (min | low | medium | high | veryHigh) and the most it may cost, in lamports.
+    /// Priority fee: "min" (default) and "low" pay a small fixed fee of `priority_fee_max_lamports` (5000 = ~0,001 $);
+    /// medium | high | veryHigh use Jupiter's dynamic level, capped at `priority_fee_max_lamports`. No Jito tip is ever added.
     pub priority_level: String,
     pub priority_fee_max_lamports: u64,
     /// Wait this long for a transaction to confirm before declaring it expired.
@@ -409,8 +416,8 @@ impl Default for LiveCfg {
             max_sol_per_tx: 0.1,
             min_sol_reserve: 0.01,
             max_usd_per_buy: 500.0,
-            priority_level: "high".into(),
-            priority_fee_max_lamports: 200_000,
+            priority_level: "min".into(),
+            priority_fee_max_lamports: 5_000,
             confirm_timeout_secs: 60,
             sell_retries: 3,
             extra_allowed_programs: vec![],

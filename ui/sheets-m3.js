@@ -52,7 +52,7 @@ F.rpc = async () => {
   const r = await get("/api/settings"); const s = r.data || {};
   sheet.open({ title: "Conexión a Solana", back: F.adv, body: `
     <p class="lead">${s.rpcDefault ? "Ahora usas un servidor público gratis. Funciona, pero algo lento: los avisos de los traders llegan con unos segundos de retraso." : "Usas tu propio servidor de Solana: los avisos llegan casi al instante."}</p>
-    <p class="hint hint--sm">Para ir más rápido puedes poner tu propio servidor (por ejemplo Helius). Las direcciones suelen incluir una clave privada: Profito no la muestra ni la guarda en el registro.</p>
+    <p class="hint hint--sm">Para ir más rápido puedes poner tu propio servidor (por ejemplo el plan gratis de Helius, sin tarjeta). Las direcciones suelen incluir una clave privada: Profito no la muestra ni la guarda en el registro.</p>
     ${adv(`<div class="field"><label class="field__label" for="ep">Servidor RPC (https://…)</label><input class="input" id="ep" placeholder="${s.rpcDefault ? "Automático: " + esc(s.rpcHost || "") : esc(s.rpcHost || "")}" autocomplete="off" spellcheck="false"></div>
     <div class="field"><label class="field__label" for="ws">WebSocket (wss://…, opcional)</label><input class="input" id="ws" placeholder="${s.wsHost ? esc(s.wsHost) : "vacío: se deduce del RPC si es Helius"}" autocomplete="off" spellcheck="false"></div>${errBox()}`)}`,
     foot: `${primary("ok", "Guardar")}${s.rpcDefault ? "" : text("def", "Volver al servidor público gratis")}`,
@@ -193,7 +193,7 @@ F.usage = async () => {
   const r = await get("/api/usage"); if (!r.ok) return toast(r.error);
   const u = r.data.usage, price = r.data.aiPricePerMillion;
   sheet.open({ title: "Uso de este mes", body: `
-    <p class="lead">Profito es gratis. Solo pagas lo que consumas de servicios externos con tus propias claves.</p>
+    <p class="lead">Profito: 0 $. IA: tu clave de Typesafe, normalmente < 1 $/mes, o gratis sin IA. Red Solana ~0,001 $ por operación + comisión del pool.</p>
     <div class="list-rows">${kv("IA (Typesafe)", `${usd(u.aiUsd, 4)} · ${u.aiCalls} llamadas · ${num(u.aiInputTokens, 0)} tokens`)}${u.rpcPaid ? kv("Servidor de Solana (de pago)", `${num(u.rpcCalls, 0)} llamadas${u.rpcPriced ? " · " + usd(u.rpcUsd, 4) : ""}`) : kv("Servidor de Solana", `${num(u.rpcCalls, 0)} llamadas (público, gratis)`)}${kv("Total", usd(u.totalUsd, 4))}</div>
     <p class="hint hint--sm">La IA se cuenta a ${num(price, 3)} $ por millón de tokens de entrada (estimación).</p>
     <div class="field"><label class="field__label" for="cap">Límite mensual de gasto en IA ($, vacío = sin límite)</label><input class="input" id="cap" inputmode="decimal" value="${u.capUsd ? decComma(u.capUsd) : ""}" autocomplete="off"></div>${errBox()}

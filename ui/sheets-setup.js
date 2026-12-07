@@ -1,4 +1,4 @@
-/* v4.0 · sheets-setup.js — first-run setup + add money. Welcome → wallet (create/import, backup phrase confirmed, OS keychain) → AI & data (card once) → add money → agents start.
+/* v4.0 · sheets-setup.js — first-run setup + add money. Welcome → wallet (create/import, backup phrase confirmed, OS keychain) → AI & data (optional Typesafe key; no card) → add money → agents start.
  * Leptos port: `ui/setup/*.rs` (one component per step) sharing a `SetupStep` signal. Everything is local; nothing talks to a Profito server. */
 (() => {
 const PF = window.PF; if (!PF) return;
@@ -37,10 +37,10 @@ F.setup = (step = 1, o = {}) => {
         upd(); on(b, "go", () => F.setup("ai")); } });
   }
   if (step === "ai") return sheet.open({ title: "Activar IA y datos", step: `3 de ${TOTAL}`, back: () => F.setup("backup"),
-    body: `<div class="price"><b>≈ 1–3 $/mes</b><small>según uso · una sola vez</small></div>
-      <div class="costs">${kv("IA que decide", "proveedor · a coste")}${kv("Datos de Solana", "proveedor · a coste")}${kv("Profito", "0 $")}</div>
-      <div class="field"><label class="field__label" for="cn">Tarjeta</label><input class="input" id="cn" inputmode="numeric" placeholder="1234 5678 9012 3456" value="${o.filled ? "4242 4242 4242 4242" : ""}" autocomplete="off"><div class="two"><input class="input" placeholder="MM/AA" value="${o.filled ? "09/29" : ""}" aria-label="Caducidad"><input class="input" placeholder="CVC" value="${o.filled ? "•••" : ""}" aria-label="CVC"></div></div>`,
-    foot: `${primary("go", "Activar")}<p class="sheet__note">Lo cobran los proveedores directamente. Tú pones el límite.</p>`, mount: (b) => on(b, "go", () => F.setup("cfg")) });
+    body: `<div class="costs">${kv("Profito", "0 $")}${kv("IA", "tu clave de Typesafe, normalmente < 1 $/mes, o gratis sin IA")}${kv("Datos de Solana", "gratis (RPC público + DexScreener)")}</div>
+      <div class="field"><label class="field__label" for="tk">Clave de Typesafe (opcional)</label><input class="input" id="tk" type="password" autocomplete="off" spellcheck="false" placeholder="Pégala aquí" value="${o.filled ? "••••••••••" : ""}"></div>
+      <p class="hint hint--sm">Consíguela en <a href="https://console.typesafe.ai/keys" target="_blank" rel="noopener">console.typesafe.ai/keys</a>. Sin clave, el Agente de compra usa una regla fija.</p>`,
+    foot: `${primary("go", "Continuar")}<p class="sheet__note">Profito no te pide tarjeta. Si usas IA, la cobra Typesafe directamente.</p>`, mount: (b) => on(b, "go", () => F.setup("cfg")) });
   if (step === "cfg") {
     const tag = "cfg", chips = (n) => `<div class="cfg">${["IA", "Datos", "Wallet"].map((t, i) => `<span class="cfg__i" data-s="${i < n ? "done" : i === n ? "active" : ""}"><i></i>${t}</span>`).join("")}</div>`;
     const fin = o.state === "done";
@@ -52,13 +52,13 @@ F.setup = (step = 1, o = {}) => {
 };
 
 /* ───────── Add money: Comprar (Apple Pay / transferencia) · Enviar (USDC / SOL) → your own wallet ───────── */
-const D = { amt: 50, m: "apple", tab: "buy", coin: "usdc", first: false };
+const D = { amt: 50, m: "apple", tab: "send", coin: "usdc", first: false };
 const fee = (v, m) => (m === "bank" ? Math.max(0.25, v * 0.004) : v * 0.015);
 const eta = (m) => (m === "bank" ? "1-2 h" : "Al momento");
 F.add = (first, tab) => {
   D.first = !!first; if (tab) D.tab = tab;
   sheet.open({ title: "Añadir dinero", step: first ? `4 de ${TOTAL}` : "",
-    body: `<div class="seg" id="dt"><button data-t="buy">Comprar</button><button data-t="send">Enviar</button></div><div class="col" id="dpane"></div>`,
+    body: `<div class="seg" id="dt"><button data-t="send">Enviar desde un exchange (gratis)</button><button data-t="buy">Comprar con tarjeta (externo)</button></div><div class="col" id="dpane"></div>`,
     foot: `${primary("go", "")}${first ? text("later", "Más tarde") : ""}`,
     mount: (b) => {
       const pane = $("#dpane", b), go = $("#go", b);
@@ -77,7 +77,7 @@ F.add = (first, tab) => {
         } else {
           pane.innerHTML = `<div class="chips">${[["usdc", "USDC"], ["sol", "SOL"]].map(([k, t]) => `<button class="fchip fchip--coin" data-c="${k}" aria-pressed="${D.coin === k}"><img class="coin coin--xs" src="vendor/logos/${k}.svg" alt="${t}">${t}</button>`).join("")}</div>
             ${qr(D.coin === "usdc" ? 7 : 11)}<div class="addr"><span>${ADDR.slice(0, 18)}<br>${ADDR.slice(18)}</span><button class="btn btn--secondary btn--sm" id="cp">Copiar</button></div>
-            <p class="err">Solo red Solana. Otras redes se pierden.</p><div class="costs">${kv("Profito", "0 $")}${kv("Red Solana", "≈ 0,01 $")}${kv("Mínimo", "2 $")}</div>`;
+            <p class="err">Solo red Solana. Otras redes se pierden.</p><div class="costs">${kv("Profito", "0 $")}${kv("Red Solana", "~0,001 $ por operación + comisión del pool")}${kv("Mínimo", "2 $")}</div>`;
           $$(".fchip", pane).forEach((x) => x.onclick = () => { D.coin = x.dataset.c; paint(); }); $("#cp", pane).onclick = () => toast("Dirección copiada");
           go.textContent = "Copiar dirección"; go.disabled = false;
         }

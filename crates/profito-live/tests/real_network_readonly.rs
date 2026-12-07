@@ -13,7 +13,7 @@ use profito_wallet::Wallet;
 #[ignore]
 async fn jupiter_swap_passes_our_guard_and_ata_matches() {
     let w = Wallet::throwaway();
-    let jup = Jupiter::new("https://lite-api.jup.ag/swap/v1").unwrap();
+    let jup = Jupiter::new(profito_solana::jupiter::DEFAULT_BASE, None).unwrap();
     // sell-side example: 1 USDC -> SOL, quoted for a wallet that holds nothing (building the tx needs no funds)
     let q = jup.quote(USDC_MINT, WSOL, 1_000_000, 300).await.expect("quote");
     let built = jup.swap(&q, &w.address(), &Priority { level: "high".into(), max_lamports: 200_000 }).await.expect("swap build");
