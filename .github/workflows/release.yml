@@ -104,9 +104,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner image already ships the Android SDK (ANDROID_HOME); android-actions/setup-android failed on it.
       - name: Android platform, build tools
-        run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | tail -1)
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
       - uses: nttld/setup-ndk@v1
         id: ndk
         with:
