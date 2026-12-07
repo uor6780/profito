@@ -4,6 +4,22 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), ver
 
 ## [Unreleased]
 
+## [0.2.1]
+
+### Final UX pass (12 fixes from the first-time-user test)
+- **First run:** reloading or closing the setup now resumes it (wallet created -> step 3 "IA y datos"); "Configurar Profito" is in the menu while setup is pending. Until setup is done (or "Solo probar" is chosen) the page shows the empty state (0 $, no feed, no chart) and a brand-new install does not trade at all; with `--simulated` the data is labelled DEMO. Step 3 has a single "Continuar"; step 4 has "Ya he enviado el dinero" / "Más tarde" and the final screen says "Esperando tu dinero" when the wallet has no USDC.
+- **Chart:** the "%" mode re-bases the series (0 % = first candle) so axis, last-price tag and legend agree; long ranges with little history use smaller candles instead of one giant one.
+- **Conectar móvil:** Cancelar / × / Esc while pairing stops the pairing and, if no phone is paired, the LAN listener. A visible "Móvil activado" switch (pairing sheet, device list, Ajustes avanzados) turns it off; the title-bar button shows "Móvil activado · sin conectar". Reachable from the menu on narrow windows.
+- **Paper mode:** Retirar is hidden (menu, Tu dinero, Vender todo result) and the sheet explains "Modo papel: el dinero es simulado, no hay nada que retirar".
+- **Numbers:** one source for sales (the daemon rounds paid / received / net to cents, net = received - paid); toast, receipt, list and Movimientos agree; 2 decimals and comma decimals everywhere (Uso, inputs).
+- **Layout:** padding/clipping fixes in Ajustes avanzados and Uso; agent status dots no longer clipped.
+- **Control:** Suave | Medio | Fuerte with one line per level.
+- **Paused:** repeated "No compra X · Agentes en pausa" rows collapse into one "En pausa" line (daemon + page); Uso opens without a back arrow and is no longer duplicated in Ajustes.
+- **Plain Spanish:** strategy and connection sheets use everyday words; RPC / rug / holder / stop móvil / Token-2022 only inside "Avanzado" expanders.
+- **Traders:** generated SVG avatars (never initials); removing asks for confirmation; toggles give feedback with "Deshacer" and update the counts.
+- **Movimientos:** CSV export confirms (download or clipboard in the desktop app); the simulated deposit is the oldest row. **Registro** shows the agents' activity in Spanish (technical log under "Avanzado").
+- **Mobile:** tap targets >= 44 px, footer no longer wraps.
+
 ## [0.2.0]
 
 ### M5: server, phone, Android

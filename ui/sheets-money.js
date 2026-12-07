@@ -52,8 +52,15 @@ async function welcome() {
   if (w.exists) return F.wallet();
   sheet.open({ title: "Bienvenido", step: `1 de ${TOTAL}`, body: `<div class="big big--hero"><img class="hero-logo" src="brand/tree-white.svg" alt=""><h3>Profito</h3><p>Gratis y de código abierto. Tu wallet, tu dinero, tu ordenador.</p></div>`,
     foot: `${primary("new", "Crear wallet")}${second("imp", "Importar wallet")}${text("paper", "Solo probar con dinero simulado")}`,
-    mount: (b) => { on(b, "new", () => F.setup("backup")); on(b, "imp", () => F.setup("import")); on(b, "paper", () => { E.api("POST", "/api/setup/finish", {}); sheet.close(); toast("Modo papel: dinero simulado. Puedes crear tu wallet cuando quieras."); }); } });
+    mount: (b) => { on(b, "new", () => F.setup("backup")); on(b, "imp", () => F.setup("import")); on(b, "paper", async () => { const r = await E.api("POST", "/api/setup/finish", {}); if (!r.ok) return toast(r.error); PF.finishSetup(); sheet.close(); toast("Modo papel: dinero simulado. Puedes crear tu wallet cuando quieras."); }); } });
 }
+/* reload / × / menu: pick setup up where it was left (no wallet -> welcome; wallet -> step 3 "IA y datos") */
+F.setupResume = async () => {
+  const w = await getWallet();
+  if (!w.exists) return welcome();
+  if (!w.unlocked && w.needsPassphrase) return F.unlock();
+  F.setup("ai");
+};
 async function backup() {
   await getWallet(); loading("Tu frase de respaldo", { step: `2 de ${TOTAL}` });
   const r = await E.api("POST", "/api/wallet/create");
@@ -74,7 +81,7 @@ function confirmPhrase() {
       if (needPass) $("#pp", b).oninput = upd;
       go.onclick = async () => { go.disabled = true; go.textContent = "Guardando…"; showErr(b, "");
         const r = await E.api("POST", "/api/wallet/confirm", { answers: pick, passphrase: needPass ? $("#pp", b).value : undefined });
-        if (!r.ok) { go.textContent = "Continuar"; go.disabled = false; return showErr(b, r.error); }
+        if (!r.ok) { go.textContent = "Continuar"; go.disabled = false; return showErr(b, /palabra|word|respuesta|incorrect/i.test(r.error || "") || r.status === 400 ? "Alguna palabra no es la correcta. Mira tu frase de respaldo (atrás ‹) y vuelve a elegir." : r.error); }
         pend = null; W = r.data.wallet; F.setup("ai"); }; } });
 }
 function importWallet() {
@@ -110,15 +117,15 @@ async function aiStep() {
         <div class="field"><label class="field__label" for="hk">Clave de Helius</label><input class="input" id="hk" type="password" autocomplete="off" spellcheck="false" placeholder="Pégala aquí"></div>
         <button class="btn btn--primary btn--sm" id="hs" disabled>Comprobar y guardar</button></div>`}
       ${errBox()}`,
-    foot: `${primary("go", "Continuar")}${text("skip", "Seguir sin IA")}`,
+    foot: `${primary("go", "Continuar")}<p class="sheet__note">Puedes seguir sin clave de IA: usará una regla fija.</p>`,
     mount: (b) => {
       const reload = async () => { const r = await E.api("GET", "/api/setup"); if (r.ok) paint(r.data); };
-      on(b, "go", () => F.add(true)); on(b, "skip", () => F.add(true));
+      on(b, "go", () => F.add(true));
       const tk = $("#tk", b); if (tk) { tk.oninput = () => { $("#ts", b).disabled = tk.value.trim().length < 8; };
         on(b, "tc", () => open_("typesafe"));
         on(b, "ts", async () => { const go = $("#ts", b); go.disabled = true; go.textContent = "Comprobando…"; showErr(b, ""); const r = await E.api("POST", "/api/ai/key", { key: tk.value }); tk.value = "";
           if (!r.ok) { go.textContent = "Guardar clave"; return showErr(b, r.error); } if (r.data.warning) toast(r.data.warning); reload(); }); }
-      const hu = $("#hu", b); if (hu) { hu.onclick = () => { $("#hbox", b).hidden = false; hu.hidden = true; };
+      const hu = $("#hu", b); if (hu) { hu.onclick = () => { $("#hbox", b).hidden = false; hu.hidden = true; setTimeout(() => $("#hbox", b).scrollIntoView({ block: "nearest", behavior: "smooth" }), 30); };
         const hk = $("#hk", b); hk.oninput = () => { $("#hs", b).disabled = hk.value.trim().length < 8; };
         on(b, "hcp", () => copy(HELIUS_CMDS, "Comandos copiados")); on(b, "hdoc", () => open_("helius"));
         on(b, "hs", async () => { const go = $("#hs", b); go.disabled = true; go.textContent = "Comprobando…"; showErr(b, ""); const r = await E.api("POST", "/api/setup/data", { key: hk.value }); hk.value = "";
@@ -129,19 +136,22 @@ async function aiStep() {
 /* last step: a real checklist (IA, Datos, Wallet) while the daemon marks setup done and starts the agents (paper unless switched on) */
 async function configuring() {
   const tag = "cfg", chips = (n) => `<div class="cfg">${["IA", "Datos", "Wallet"].map((t, i) => `<span class="cfg__i" data-s="${i < n ? "done" : i === n ? "active" : ""}"><i></i>${t}</span>`).join("")}</div>`;
-  const show = (n, extra) => sheet.open({ tag, title: n > 2 ? "Todo listo" : "Configurando…", step: `4 de ${TOTAL}`, body: `<div class="big"><div class="ring" data-s="${n > 2 ? "done" : "wait"}">${n > 2 ? "✓" : ""}</div><h3>${n > 2 ? "Agentes en marcha" : "Configurando…"}</h3>${chips(n)}${extra || ""}</div>`,
-    foot: n > 2 ? primary("ok", "Listo") : null, mount: (b) => n > 2 && on(b, "ok", sheet.close) });
+  let funded = false;
+  const show = (n, extra) => sheet.open({ tag, title: n > 2 ? "Todo listo" : "Configurando…", step: `4 de ${TOTAL}`, body: `<div class="big"><div class="ring" data-s="${n > 2 ? (funded ? "done" : "wait") : "wait"}">${n > 2 && funded ? "✓" : ""}</div><h3>${n > 2 ? (funded ? "Agentes en marcha" : "Esperando tu dinero") : "Configurando…"}</h3>${chips(n)}${extra || ""}</div>`,
+    foot: n > 2 ? `${primary("ok", "Listo")}${funded ? "" : text("addm", "Cómo añadir dinero")}` : null, mount: (b) => { if (n > 2) { on(b, "ok", sheet.close); on(b, "addm", () => F.add()); } } });
   show(0); const r = await E.api("POST", "/api/setup/finish", {});
   if (!r.ok) return sheet.open({ title: "Configurando…", body: `<p class="err">${esc(r.error)}</p>`, foot: second("ok", "Cerrar"), mount: (b) => on(b, "ok", sheet.close) });
-  const d = r.data;
-  const hint = `<p class="hint">${d.mode === "live" ? "Dinero real activado." : "Modo papel: dinero simulado sobre datos reales."} ${d.steps.ai ? "La IA vota cada compra." : "Decide una regla fija (puedes añadir la IA en Ajustes avanzados)."} La primera compra llega cuando aparece un aviso: puede tardar de minutos a horas.</p>`;
+  const d = r.data; PF.finishSetup();
+  const m = await getMoney(); funded = !!(m && m.chain && m.chain.usdc > 0);
+  const hint = funded ? `<p class="hint">${d.mode === "live" ? "Dinero real activado." : "Modo papel: dinero simulado sobre datos reales."} ${d.steps.ai ? "La IA vota cada compra." : "Decide una regla fija (puedes añadir la IA en Ajustes avanzados)."} La primera compra llega cuando aparece un aviso: puede tardar de minutos a horas.</p>`
+    : `<p class="hint">Tu wallet aún no tiene USDC. Cuando llegue, los agentes podrán operar con él. ${d.mode === "live" ? "En dinero real no comprarán nada hasta entonces." : "Mientras tanto, en modo papel prueban con dinero simulado: no es el tuyo."}</p>`;
   /* opening a sheet clears its timers, so each step schedules the next one after it is shown */
   const step = (n) => { show(n, n > 2 ? hint : ""); if (n < 3) sheet.later(() => sheet.tag() === tag && step(n + 1), 600); };
   step(1);
 }
 F.unlock = () => sheet.open({ title: "Desbloquear wallet", body: `<p class="lead">Tu wallet está cifrada. Escribe tu contraseña para que los agentes puedan operar.</p>${passField("pp", "Contraseña")}${errBox()}`, foot: primary("go", "Desbloquear"),
   mount: (b) => { const go = $("#go", b), inp = $("#pp", b); inp.focus(); const run = async () => { go.disabled = true; const r = await E.api("POST", "/api/wallet/unlock", { passphrase: inp.value }); inp.value = ""; go.disabled = false;
-    if (!r.ok) return showErr(b, r.error); W = r.data.wallet; sheet.close(); toast("Wallet desbloqueada"); }; go.onclick = run; inp.onkeydown = (e) => e.key === "Enter" && run(); } });
+    if (!r.ok) return showErr(b, r.error); W = r.data.wallet; if (PF.setupDone === false) return F.setup("ai"); sheet.close(); toast("Wallet desbloqueada"); }; go.onclick = run; inp.onkeydown = (e) => e.key === "Enter" && run(); } });
 
 /* ═════════════ Tu wallet · frase de respaldo (guarded) ═════════════ */
 F.wallet = async () => {
@@ -172,14 +182,15 @@ F.cash = async () => {
   const eq = E.equity(), coins = eq - E.cash, lv = live();
   const render = (m) => sheet.open({ tag: "cash", title: "Tu dinero", body: `<div class="total"><small>Total${lv ? "" : " · simulado"}</small><b>${usd(eq)}</b></div>
       <div class="costs">${kv(lv ? "USDC en tu wallet · se puede retirar" : "Efectivo simulado", usd(E.cash))}${kv("En monedas · valor estimado", usd(coins))}</div>${coinRows()}${chainBlock(m && m.chain, m && m.wallet)}
-      <p class="hint hint--sm">${lv ? "Las monedas se valoran al precio de venta estimado, tras comisiones. Necesitas algo de SOL en la wallet para las comisiones de red." : "Modo papel: el dinero de arriba es simulado. Tu wallet real no se toca."}</p>`,
-    foot: `${primary("add", "Añadir dinero")}<div class="foot-row">${second("out", "Retirar")}${E.positions.length ? second("sw", "Vender todo") : ""}</div>`,
+      <p class="hint hint--sm">${lv ? "Las monedas se valoran al precio de venta estimado, tras comisiones. Necesitas algo de SOL en la wallet para las comisiones de red." : "Modo papel: el dinero es simulado, así que no hay nada que retirar. Tu wallet real no se toca."}</p>`,
+    foot: `${primary("add", "Añadir dinero")}${lv || E.positions.length ? `<div class="foot-row">${lv ? second("out", "Retirar") : ""}${E.positions.length ? second("sw", "Vender todo") : ""}</div>` : ""}`,
     mount: (b) => { on(b, "add", () => F.add()); on(b, "out", () => F.withdraw()); on(b, "sw", () => (lv ? F.sellWithdraw() : F.sellAll())); } });
   render(null); const m = await getMoney(); if (sheet.tag() === "cash" && m) render(m);
 };
 
 /* ═════════════ Retirar (send SOL / USDC from your wallet to an address you type) ═════════════ */
 F.withdraw = async (st) => {
+  if (!live()) return sheet.open({ title: "Retirar", body: `<div class="big big--tight"><img class="hero-logo hero-logo--sm" src="brand/tree-white.svg" alt=""><h3>Nada que retirar</h3></div><p class="lead">Modo papel: el dinero es simulado, no hay nada que retirar.</p>`, foot: second("ok", "Entendido"), mount: (b) => on(b, "ok", sheet.close) });
   st = st || {}; loading("Retirar");
   const m = await getMoney();
   if (!m || !m.wallet.exists) return sheet.open({ title: "Retirar", body: `<p class="lead">Primero crea o importa tu wallet.</p>`, foot: primary("w", "Tu wallet"), mount: (b) => on(b, "w", F.wallet) });
@@ -214,7 +225,7 @@ function wdReview(p, st) {
 }
 F.sellWithdraw = () => {                                   /* sell every coin, then send the USDC */
   const list = E.positions.slice(); if (!list.length) return F.withdraw();
-  sheet.open({ title: "Vender todo y retirar", body: `<p class="lead">Venderemos <b>${list.length} ${list.length === 1 ? "moneda" : "monedas"}</b> (~${usd(list.reduce((s, p) => s + E.val(p), 0), 0)}) y pausaremos los agentes. Luego eliges a qué dirección enviar el USDC. El precio puede variar.</p>`, foot: `${sell("go", "Vender todo")}${text("no", "Mejor no")}`,
+  sheet.open({ title: "Vender todo y retirar", body: `<p class="lead">Venderemos <b>${list.length} ${list.length === 1 ? "moneda" : "monedas"}</b> (~${usd(list.reduce((s, p) => s + E.val(p), 0))}) y pausaremos los agentes. Luego eliges a qué dirección enviar el USDC. El precio puede variar.</p>`, foot: `${sell("go", "Vender todo")}${text("no", "Mejor no")}`,
     mount: (b) => { on(b, "no", () => F.withdraw()); on(b, "go", () => F.sellAll(true)); } });
 };
 
@@ -226,18 +237,18 @@ F.add = async (first, tab) => {
   if (!w.exists) return sheet.open({ title: "Añadir dinero", body: `<p class="lead">Primero crea o importa tu wallet: ahí es donde recibirás el dinero.</p>`, foot: `${primary("new", "Crear wallet")}${second("imp", "Importar wallet")}`, mount: (b) => { on(b, "new", () => F.setup("backup")); on(b, "imp", () => F.setup("import")); } });
   const addr = w.address || "";
   sheet.open({ title: "Añadir dinero", step: first ? `4 de ${TOTAL}` : "", body: `<div class="seg" id="dt"><button data-t="send">Enviar</button><button data-t="buy">Comprar</button></div><div class="col" id="dpane"></div>`,
-    foot: `${primary("go", "")}${first ? second("next", "Ya he enviado el dinero") : ""}${first ? text("later", "Más tarde") : ""}`, mount: (b) => {
-      const pane = $("#dpane", b), go = $("#go", b);
+    foot: `${primary("go", "")}${first ? text("later", "") : ""}`, mount: (b) => {
+      const pane = $("#dpane", b), go = $("#go", b), later = $("#later", b);
       const paint = () => { $$("#dt button", b).forEach((x) => x.setAttribute("aria-pressed", x.dataset.t === D.tab));
         if (D.tab === "buy") { pane.innerHTML = `<p class="lead">Compra USDC con tarjeta o Apple Pay en un proveedor externo. Se abre en tu navegador con tu dirección ya puesta (solo red Solana).</p><p class="hint">El proveedor cobra su comisión y puede pedirte verificar tu identidad: es cosa suya, Profito no interviene ni cobra nada. Suele haber un mínimo de 20–30 $; para menos, envía USDC desde un exchange.</p>`;
-          go.textContent = "Abrir proveedor en el navegador"; go.disabled = !addr; go.onclick = () => open_("onramp"); return; }
+          go.textContent = "Abrir proveedor en el navegador"; go.disabled = !addr; go.onclick = () => open_("onramp"); if (later) later.textContent = "Continuar sin añadir dinero"; return; }
         pane.innerHTML = `<div class="chips">${[["usdc", "USDC"], ["sol", "SOL"]].map(([k, t]) => `<button class="fchip fchip--coin" data-c="${k}" aria-pressed="${D.coin === k}"><img class="coin coin--xs" src="vendor/logos/${k}.svg" alt="${t}">${t}</button>`).join("")}</div>
           ${w.unlocked || w.address ? qrSvg(w.qr) : ""}<div class="addr"><span>${esc(addr.slice(0, 22))}<br>${esc(addr.slice(22))}</span><button class="btn btn--secondary btn--sm" id="cp">Copiar</button></div>
           <p class="err">Solo red Solana. Otras redes se pierden.</p>
           <div class="costs">${kv("Profito", "0 $")}${kv("Para operar", "USDC (las compras) y ≈ 0,05 SOL (comisiones)")}${kv("Llega en", "unos segundos")}</div>`;
         $$(".fchip", pane).forEach((x) => x.onclick = () => { D.coin = x.dataset.c; paint(); }); $("#cp", pane).onclick = () => copy(addr, "Dirección copiada");
-        go.textContent = "Copiar dirección"; go.disabled = !addr; go.onclick = () => copy(addr, "Dirección copiada"); };
-      $$("#dt button", b).forEach((x) => x.onclick = () => { D.tab = x.dataset.t; paint(); }); on(b, "later", () => F.setup("cfg")); on(b, "next", () => F.setup("cfg")); paint(); } });
+        go.textContent = first ? "Ya he enviado el dinero" : "Cerrar"; go.disabled = !addr; go.onclick = () => (first ? F.setup("cfg") : sheet.close()); if (later) later.textContent = "Más tarde"; };
+      $$("#dt button", b).forEach((x) => x.onclick = () => { D.tab = x.dataset.t; paint(); }); on(b, "later", () => F.setup("cfg")); paint(); } });
 };
 
 /* ═════════════ Vender (live-aware: errors are shown, the sale can take a while) ═════════════ */
@@ -245,30 +256,36 @@ F.sellAll = (thenWithdraw) => {
   const list = E.positions.slice(), val = list.reduce((s, p) => s + E.val(p), 0), lv = live();
   if (!list.length) return toast("Nada que vender");
   const row = (p, st) => `<div class="srow" id="sr-${p.id}">${coinImg(p.coin, "coin--sm")}<b>${esc(p.coin.t)}</b><em>${st || delta(p.pnl, A.pct(p.pnl))}</em></div>`;
-  sheet.open({ tag: "sellall", title: "Vender todo", body: `<p class="lead">Venderemos <b>${list.length} ${list.length === 1 ? "moneda" : "monedas"}</b> (~${usd(val, 0)}) y pausaremos los agentes. El precio puede variar${lv ? "; con dinero real puede tardar un minuto" : ""}.</p><div class="sellrows">${list.map((p) => row(p)).join("")}</div>${errBox()}`,
+  sheet.open({ tag: "sellall", title: "Vender todo", body: `<p class="lead">Venderemos <b>${list.length} ${list.length === 1 ? "moneda" : "monedas"}</b> (~${usd(val)}) y pausaremos los agentes. El precio puede variar${lv ? "; con dinero real puede tardar un minuto" : ""}.</p><div class="sellrows">${list.map((p) => row(p)).join("")}</div>${errBox()}`,
     foot: `${sell("go", "Vender todo")}${text("no", "Mejor no")}`, mount: (b) => { on(b, "no", sheet.close);
       on(b, "go", () => { $(".sheet__foot", b).innerHTML = sell("x", "Vendiendo…", "disabled"); $(".sheet__step", b).textContent = `0 de ${list.length}`; list.forEach((p) => { $(`#sr-${p.id} em`, b).textContent = "Vendiendo…"; });
         E.sellAll((i, n, p) => { if (sheet.tag() !== "sellall") return; if (p) $(`#sr-${p.id} em`, b).textContent = "Vendida"; $(".sheet__step", b).textContent = `${i} de ${n}`; },
           (r) => { if (sheet.tag() !== "sellall") return; const left = E.positions.filter((p) => list.some((l) => l.id === p.id));
             if (!r.ok || left.length) { $(".sheet__foot", b).innerHTML = second("ok", "Cerrar"); on(b, "ok", sheet.close); left.forEach((p) => { const e = $(`#sr-${p.id} em`, b); if (e) e.textContent = "No se pudo"; }); return showErr(b, (r.error || `No se pudieron vender ${left.length} ${left.length === 1 ? "moneda" : "monedas"}.`) + " Los agentes lo seguirán intentando."); }
-            sheet.later(() => thenWithdraw === true ? F.withdraw() : sheet.open({ tag: "", title: "Vender todo", body: done("Listo", `Tienes ${usd(E.cash)} en efectivo.`), foot: `${primary("rs", "Reanudar agentes")}${second("wd", "Retirar")}`, mount: (c) => { on(c, "rs", () => { F.resume(); sheet.close(); }); on(c, "wd", () => F.withdraw()); } }), 500); }); }); } });
+            sheet.later(() => thenWithdraw === true ? F.withdraw() : sheet.open({ tag: "", title: "Vender todo", body: done("Listo", `Tienes ${usd(E.cash)} en efectivo.`), foot: `${primary("rs", "Reanudar agentes")}${lv ? second("wd", "Retirar") : second("ok", "Cerrar")}`, mount: (c) => { on(c, "rs", () => { F.resume(); sheet.close(); }); on(c, "wd", () => F.withdraw()); on(c, "ok", sheet.close); } }), 500); }); }); } });
 };
 F.sellCoin = (id) => {
   const p = E.positions.find((x) => x.id == id); if (!p) return;
-  sheet.open({ title: `Vender ${esc(p.coin.t)}`, body: `<div class="coinrow">${coinImg(p.coin)}<div><b>${esc(p.coin.t)}</b><small>${A.usd(E.val(p), 0)} ahora</small></div></div><div class="receipt">${kv("Pagaste", usd(p.cost, 0))}${kv("Vale ahora", usd(E.val(p)))}${kv("Resultado", delta(E.val(p) - p.cost, A.susd(E.val(p) - p.cost)))}</div><p class="hint">Si la vendes, el agente deja de vigilarla. El precio puede variar.</p>${errBox()}`,
-    foot: `${sell("go", `Vender ${esc(p.coin.t)}`)}${text("no", "Mejor no")}`, mount: (b) => { on(b, "no", sheet.close); on(b, "go", async () => { const go = $("#go", b), v = E.val(p); go.disabled = true; go.textContent = "Vendiendo…";
-      const r = await E.sell(p); if (r.ok) { if (sheet.isOpen()) sheet.close(); toast(`${p.coin.t} vendida · ${usd(v)} en tu efectivo`); } else { go.disabled = false; go.textContent = `Vender ${p.coin.t}`; if (sheet.isOpen()) showErr(b, r.status === 409 ? "Ya se está vendiendo." : r.error); else toast("No se pudo vender: " + r.error); } }); } });
+  sheet.open({ title: `Vender ${esc(p.coin.t)}`, body: `<div class="coinrow">${coinImg(p.coin)}<div><b>${esc(p.coin.t)}</b><small>${A.usd(E.val(p), 2)} ahora</small></div></div><div class="receipt">${kv("Pagaste", usd(p.cost))}${kv("Vale ahora (estimado)", usd(E.val(p)))}${kv("Resultado estimado", delta(E.val(p) - p.cost, A.susd(E.val(p) - p.cost)))}</div><p class="hint">Si la vendes, el agente deja de vigilarla. El importe final puede variar un poco con el precio.</p>${errBox()}`,
+    foot: `${sell("go", `Vender ${esc(p.coin.t)}`)}${text("no", "Mejor no")}`, mount: (b) => { on(b, "no", sheet.close); on(b, "go", async () => { const go = $("#go", b); go.disabled = true; go.textContent = "Vendiendo…";
+      const r = await E.sell(p); if (r.ok) { if (sheet.isOpen()) sheet.close(); const t = r.trade; toast(t ? `${p.coin.t} vendida · recibes ${usd(t.proceeds != null ? t.proceeds : t.cost + t.usd)} (${A.susd(t.usd)} neto)` : `${p.coin.t} vendida`); } else { go.disabled = false; go.textContent = `Vender ${p.coin.t}`; if (sheet.isOpen()) showErr(b, r.status === 409 ? "Ya se está vendiendo." : r.error); else toast("No se pudo vender: " + r.error); } }); } });
 };
 
 /* ═════════════ Movimientos (from the database) · recibo · venta ═════════════ */
 F.moves = async (flt = "all") => {
   if (!F._mv || flt === "all" && !F._mvFresh) { loading("Movimientos"); const r = await E.api("GET", "/api/movements"); F._mv = r.ok ? r.data.items : []; F._mvFresh = true; setTimeout(() => (F._mvFresh = false), 5000); }
-  const all = [...F._mv, ...(live() ? [] : S.moves)].sort((a, b) => b.ts - a.ts), list = all.filter((m) => flt === "all" || (flt === "money" ? m.k !== "op" : m.k === "op"));
+  const oldest = Math.min(Date.now(), ...F._mv.map((m) => m.ts)) - 1;      /* the simulated starting deposit is the oldest row, never pinned above newer ones */
+  const all = [...F._mv, ...(live() ? [] : S.moves.map((m) => ({ ...m, ts: oldest })))].sort((a, b) => b.ts - a.ts), list = all.filter((m) => flt === "all" || (flt === "money" ? m.k !== "op" : m.k === "op"));
   sheet.open({ title: "Movimientos", body: `<div class="chips">${[["all", "Todo"], ["money", "Dinero"], ["ops", "Operaciones"]].map(([k, l]) => `<button class="fchip" data-f="${k}" aria-pressed="${k === flt}">${l}</button>`).join("")}</div>
       <div>${list.length ? list.map((m) => `<button class="mrow" data-m="${esc(m.id)}"><span class="mrow__l">${m.coin ? coinImg(m.coin, "coin--sm") : ""}<div><b>${esc(m.title)}</b><small>${esc(m.sub)} · ${A.dshort(m.ts)}</small></div></span><span class="mrow__r"><b>${m.amt > 0 ? "+" : "−"}${usd(Math.abs(m.amt))}</b></span></button>`).join("") : `<p class="hint">Todavía no hay movimientos.</p>`}</div>`,
     foot: `${text("csv", "Exportar (CSV)")}<p class="sheet__note">Cada venta puede ser un hecho imponible. Consulta a un asesor.</p>`,
     mount: (b) => { $$("[data-f]", b).forEach((x) => x.onclick = () => F.moves(x.dataset.f)); $$("[data-m]", b).forEach((x) => x.onclick = () => F.receipt(all.find((m) => String(m.id) === x.dataset.m)));
-      on(b, "csv", () => { const a = document.createElement("a"); a.href = "/api/movements.csv"; a.download = "profito-movimientos.csv"; document.body.append(a); a.click(); a.remove(); }); } });
+      on(b, "csv", async () => { const btn = $("#csv", b); btn.disabled = true;
+        try { const r = await fetch("/api/movements.csv", { headers: { "X-Profito": "1" } }); if (!r.ok) throw new Error(); const txt = await r.text(), n = Math.max(0, txt.trim().split("\n").length - 1);
+          if (!n) toast("No hay movimientos que exportar todavía");
+          else if (document.documentElement.dataset.shell) { await navigator.clipboard.writeText(txt); toast(`${n} ${n === 1 ? "movimiento copiado" : "movimientos copiados"} al portapapeles: pégalos en una hoja de cálculo`); }
+          else { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv" })); a.download = "profito-movimientos.csv"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast(`Descargado profito-movimientos.csv (${n} ${n === 1 ? "fila" : "filas"})`); }
+        } catch (_) { toast("No se pudo exportar el CSV. Prueba otra vez"); } btn.disabled = false; }); } });
 };
 const origReceipt = F.receipt;
 F.receipt = (m, back) => { origReceipt(m, back); const a = $("a.link", sheet.box); if (!a) return; a.removeAttribute("onclick"); a.onclick = null;
@@ -277,9 +294,9 @@ const REASON = { takeProfit: "Llegó al objetivo y el Agente de venta aseguró l
 /* a sale can leave a net loss even when it hit the target (fees + slippage): never say it "asegura" or "aseguró" a gain then */
 const REASON_LOSS = { takeProfit: "Llegó al objetivo, pero con las comisiones y el deslizamiento el resultado neto quedó en una pequeña pérdida.", trailingStop: "Subió y luego retrocedió: el freno móvil salió a tiempo, pero tras los costes el resultado neto es una pérdida.", timeout: "Pasó el tiempo máximo sin avanzar y salimos; con los costes quedó una pequeña pérdida." };
 F.trade = (t) => {
-  if (!t) return; const reason = t.rug ? `El creador de la moneda se llevó el dinero del fondo. Salimos lo más rápido posible. Lo máximo que podías perder en esta compra: ${usd(t.cost, 0)} (tu límite por compra).` : (t.usd < 0 && REASON_LOSS[t.reason]) || REASON[t.reason] || (t.manual ? REASON.manual : REASON.takeProfit);
+  if (!t) return; const reason = t.rug ? `El creador de la moneda se llevó el dinero del fondo. Salimos lo más rápido posible. Lo máximo que podías perder en esta compra: ${usd(t.cost)} (tu límite por compra).` : (t.usd < 0 && REASON_LOSS[t.reason]) || REASON[t.reason] || (t.manual ? REASON.manual : REASON.takeProfit);
   sheet.open({ title: `Venta ${esc(t.coin.t)}`, body: `<div class="coinrow">${coinImg(t.coin)}<div><b>${esc(t.coin.t)}</b><small>${A.dlong(t.closedAt)}</small></div></div>
-      <div class="receipt">${kv("Pagaste", usd(t.cost, 0))}${kv("Recibiste", usd(t.cost + t.usd))}${kv("Costes incluidos", `≈ ${usd(t.cost * 0.06)}`)}${kv("Resultado neto", delta(t.usd, A.susd(t.usd)))}${kv("Valor de mercado", `${A.mc(t.mc0)} → ${A.mc(t.mc1)}`)}</div>
+      <div class="receipt">${kv("Pagaste", usd(t.cost))}${kv("Recibiste", usd(t.proceeds != null ? t.proceeds : t.cost + t.usd))}${kv("Resultado neto", delta(t.usd, A.susd(t.usd)))}${kv("Costes incluidos (estimado)", `≈ ${usd(t.cost * 0.06)}`)}${kv("Valor de mercado", `${A.mc(t.mc0)} → ${A.mc(t.mc1)}`)}</div>
       <p class="hint">${esc(reason)}</p>${t.trader && !t.manual ? `<p class="hint hint--sm">Aviso de ${esc(t.trader.handle)} · ${esc(t.trader.crit)}</p>` : ""}${t.buyTx || t.sellTx ? `<p class="hint hint--sm">${link(t.buyTx, "Compra en Solscan")} ${link(t.sellTx, "Venta en Solscan")}</p>` : ""}`,
     foot: text("rp", "Reportar en GitHub"), mount: (b) => on(b, "rp", () => E.api("POST", "/api/open_url", { url: "https://github.com/OWNER/profito/issues" }).then((r) => { if (!r.ok) window.open("https://github.com/OWNER/profito/issues", "_blank", "noopener"); })) });
 };
@@ -327,7 +344,6 @@ F.pair = () => sheet.open({ title: "Conectar móvil", body: `<p class="lead">Con
 PF.modeBanner = () => { const t = $("#modetxt"); if (!t) return; t.textContent = live() ? "Dinero real: la IA puede equivocarse." : "Modo papel: dinero simulado."; t.style.color = live() ? "var(--sell, #e5484d)" : ""; };
 PF.afterBoot = async () => { const w = await getWallet();
   if (w.exists && !w.unlocked && w.needsPassphrase) return F.unlock();
-  const su = await E.api("GET", "/api/setup"); const done = su.ok && su.data.done;
-  if (!w.exists && !done && !sessionStorage.getItem("pf_welcome")) { sessionStorage.setItem("pf_welcome", "1"); F.setup(1); }
+  if (PF.setupDone === false) F.setupResume();           /* a reload during first run picks setup up again */
   PF.checkApp && PF.checkApp(); };
 })();

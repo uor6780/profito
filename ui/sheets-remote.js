@@ -19,10 +19,15 @@ const TOKEN_RE = /#p=[A-Za-z0-9_-]+/;
 /* ═════════════════════════ desktop: Conectar móvil ═════════════════════════ */
 if (!PF.REMOTE) {
   let R = null;
-  const refresh = async () => { const r = await E.api("GET", "/api/remote"); if (!r.ok) return r; R = r.data; S.phone = R.devices.length ? { name: R.devices[0].name, n: R.devices.length } : null; V.phone(); return r; };
+  const refresh = async () => { const r = await E.api("GET", "/api/remote"); if (!r.ok) return r; R = r.data; S.phoneOn = !!R.enabled; S.phone = R.devices.length ? { name: R.devices[0].name, n: R.devices.length } : null; V.phone(); return r; };
   PF.refreshPhones = refresh;
   E.on("snapshot", () => { refresh(); });
   setInterval(refresh, 20000);
+
+  /* the listener must always be switchable off from where you see it */
+  const stopListener = async (msg) => { const r = await E.api("POST", "/api/remote/enable", { enabled: false }); if (r.ok) R = r.data; S.phoneOn = false; S.phone = null; V.phone(); toast(msg || "Conectar móvil desactivado: este ordenador ya no acepta móviles"); };
+  const remSwitch = (label) => `<div class="list-rows"><div class="lrow"><span>${label}<small>Mientras esté activado, este ordenador acepta móviles de tu Wi-Fi</small></span><label class="sw"><input type="checkbox" id="remsw" checked aria-label="Aceptar móviles"></label></div></div>`;
+  const wireSwitch = (b) => { const x = $("#remsw", b); if (x) x.onchange = async () => { if (x.checked) return; E.api("POST", "/api/remote/cancel_pair"); await stopListener(); sheet.close(); }; };
 
   const intro = (d, msg) => sheet.open({ title: "Conectar móvil", body: `<div class="big big--tight"><img class="hero-logo hero-logo--sm" src="brand/tree-white.svg" alt=""><h3>Controla Profito desde tu móvil, sin servidores de nadie</h3></div>
       <p class="hint">Pausar, Vender todo y cambiar el riesgo, desde iPhone o Android, mientras el móvil y este ordenador estén en el mismo Wi-Fi (para fuera de casa: guía en docs/REMOTO.md). Retirar dinero, el dinero real y la frase de respaldo <b>siguen siendo solo de este ordenador</b>.</p>
@@ -37,17 +42,20 @@ if (!PF.REMOTE) {
     const r = await E.api("POST", "/api/remote/pair"); if (!r.ok) return sheet.open({ title: "Conectar móvil", body: `<p class="hint">${esc(r.error)}</p>`, foot: second("ok", "Cerrar"), mount: (b) => on(b, "ok", sheet.close) });
     const q = r.data, tag = "pair-" + Date.now(), before = d.devices.length; let left = q.expiresInSecs;
     sheet.open({ tag, title: "Conectar móvil", back: d.devices.length ? () => F.pair() : undefined,
+      onclose: () => { E.api("POST", "/api/remote/cancel_pair"); if (!before) stopListener(); },        /* Cancelar, × or Esc while pairing: stop the pairing, and the listener if no phone is paired */
       body: `${qrSvg(q.qr)}<p class="hint pair__t">Abre la cámara del móvil y escanea el código</p>
         <div class="costs">${kv("Conexión", d.viaPublicUrl ? "por tu dirección" : "directa, en tu red Wi-Fi")}${kv("Caduca en", `<span id="left">${mmss(left)}</span>`)}</div>
-        <div class="addr"><span id="lnk">${esc(q.url.replace(TOKEN_RE, ""))}<br><small>El código de un solo uso va dentro del QR. Copiar da el enlace completo.</small></span><button class="btn btn--secondary btn--sm" id="cp">Copiar</button></div>
+        <div class="addr"><span id="lnk">${esc(q.url.replace(TOKEN_RE, ""))}</span><button class="btn btn--secondary btn--sm" id="cp">Copiar</button></div>
+        <p class="hint hint--sm">El código de un solo uso va dentro del QR. «Copiar» da el enlace completo.</p>
+        ${remSwitch("Móvil activado")}
         <p class="hint hint--sm">Con el iPhone: abre el enlace en Safari y, si quieres, Compartir &gt; Añadir a pantalla de inicio. Con Android: Chrome &gt; Instalar app, o la app de Profito para Android (Pegar enlace).</p>${errBox()}`,
       foot: second("cl", "Cancelar"), mount: (b) => {
         on(b, "cp", () => copy(q.url, "Enlace copiado. Caduca en unos minutos"));
-        on(b, "cl", () => { E.api("POST", "/api/remote/cancel_pair"); sheet.close(); });
+        wireSwitch(b); on(b, "cl", () => sheet.close());
         const t = setInterval(async () => {
           if (sheet.tag() !== tag) return clearInterval(t);
           left -= 1; const e = $("#left", b); if (e) e.textContent = left > 0 ? mmss(left) : "caducado";
-          if (left <= 0) { clearInterval(t); E.api("POST", "/api/remote/cancel_pair"); return showErr(b, "El código caducó. Pulsa Cancelar y vuelve a abrir Conectar móvil."); }
+          if (left <= 0) { clearInterval(t); E.api("POST", "/api/remote/cancel_pair"); return showErr(b, "El código caducó. Pulsa Cancelar (se desactiva el móvil) y vuelve a abrir Conectar móvil."); }
           if (left % 2 === 0) { const s = await refresh(); if (sheet.tag() === tag && s.ok && R.devices.length > before) { clearInterval(t); toast("Móvil conectado"); devices(); } }
         }, 1000); } });
   };
@@ -57,11 +65,11 @@ if (!PF.REMOTE) {
     const rows = R.devices.map((d) => `<div class="lrow"><span class="dev"><i class="dot"></i><b>${esc(d.name)}</b><small>${now - d.lastSeenMs < 90000 ? "Conectado ahora" : "Visto hace " + A.ago(d.lastSeenMs, now)}</small></span><button class="link" data-rev="${esc(d.id)}">Desconectar</button></div>`).join("");
     sheet.open({ title: "Conectar móvil", body: `<div class="list-rows">${rows || '<div class="lrow"><span>Ningún móvil conectado</span></div>'}</div>
         <p class="hint hint--sm">Desde el móvil puedes Pausar, Vender todo y cambiar el riesgo. Retirar, el dinero real y la frase de respaldo solo desde este ordenador (${esc(R.computer)}).</p>
-        <p class="hint hint--sm">Dirección en tu red: ${esc(R.url || "sin red")}</p>${errBox(R.error)}`,
-      foot: `${primary("more", "Conectar otro móvil")}${text("off", "Desactivar Conectar móvil")}`,
-      mount: (b) => { on(b, "more", () => qr(R));
+        <p class="hint hint--sm">Dirección en tu red: ${esc(R.url || "sin red")}</p>${remSwitch("Móvil activado")}${errBox(R.error)}`,
+      foot: primary("more", "Conectar otro móvil"),
+      mount: (b) => { on(b, "more", () => qr(R)); wireSwitch(b);
         $$("[data-rev]", b).forEach((x) => x.onclick = async () => { const r = await E.api("POST", "/api/remote/revoke", { id: x.dataset.rev }); if (!r.ok) return showErr(b, r.error); R = r.data; S.phone = R.devices.length ? { name: R.devices[0].name } : null; V.phone(); toast("Móvil desconectado"); devices(); });
-        on(b, "off", async () => { const r = await E.api("POST", "/api/remote/enable", { enabled: false }); if (r.ok) R = r.data; V.phone(); sheet.close(); toast("Conectar móvil desactivado: este ordenador ya no acepta móviles"); }); } });
+      } });
   };
 
   F.pair = async () => {

@@ -460,6 +460,12 @@ async fn run_session(args: &Args, mgr: &Arc<ConfigManager>, admin: &Arc<Admin>, 
         }));
     }
     let engine = Engine::start_with(hub.clone(), market, source, Box::new(buyer), broker);
+    // A brand-new install does not trade (not even on paper) until the first-run setup is done or skipped on purpose:
+    // the page shows an empty state meanwhile and `POST /api/setup/finish` resumes the agents.
+    let setup_done = store.get_setting(profito_api::SETTING_SETUP_DONE).ok().flatten().as_deref() == Some("1");
+    if !setup_done && !restored {
+        engine.pause();
+    }
 
     let bind_ip = args.bind.clone().unwrap_or_else(|| "127.0.0.1".into());
     let addr = if bind_ip.contains(':') { format!("[{bind_ip}]:{}", cfg.server.port) } else { format!("{bind_ip}:{}", cfg.server.port) };

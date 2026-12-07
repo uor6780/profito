@@ -291,6 +291,16 @@ impl Hub {
         s.feed(row, &tx)
     }
 
+    /// While the agents are paused every callout would add a "no compra" row; keep a single "En pausa" note instead.
+    pub fn push_paused_note(&self) {
+        let mut s = self.lock();
+        if s.feed.front().is_some_and(|r| r.kind == "info" && r.title.as_deref() == Some("En pausa")) {
+            return;
+        }
+        let tx = self.tx.clone();
+        s.feed(info_row("buyer", "En pausa", "No compro nada nuevo hasta que reanudes. Las monedas abiertas siguen vigiladas"), &tx);
+    }
+
     pub fn flight(&self, coin: &Coin, to: u8, from: Option<u8>) {
         let _ = self.tx.send(Event::Flight { coin: coin.clone(), to, from });
     }
@@ -453,16 +463,20 @@ impl Hub {
         let mut s = self.lock();
         let i = s.positions.iter().position(|p| p.id == id)?;
         let p = s.positions.remove(i);
-        let usd = fill.usd - p.cost;
-        let pct = if p.cost > 0.0 { usd / p.cost } else { 0.0 };
+        // One source of truth for what the sale shows: paid, received and net are whole cents, and net = received - paid.
+        // (The cash balance below still uses the exact fill.)
+        let cents = |v: f64| (v * 100.0).round() / 100.0;
+        let (paid, got) = (cents(p.cost), cents(fill.usd));
+        let usd = cents(got - paid);
+        let pct = if paid > 0.0 { usd / paid } else { 0.0 };
         let now = now_ms();
         let t = ClosedTrade {
             id: p.id,
             coin: p.coin.clone(),
             trader: p.trader.clone(),
             mgr: p.mgr.max(1),
-            cost: p.cost,
-            proceeds: fill.usd,
+            cost: paid,
+            proceeds: got,
             usd,
             pct,
             mc0: p.mc0,
@@ -674,11 +688,25 @@ mod tests {
         let t = h.close(p.id, SellReason::TakeProfit, "ok").unwrap();
         assert!(t.usd > 15.0 && t.usd < 30.0, "usd {}", t.usd);
         assert!((t.proceeds - (200.0 + t.usd)).abs() < 1e-9);
+        // what the sale shows is whole cents, and net = received - paid exactly
+        let cents = |v: f64| ((v * 100.0).round() - v * 100.0).abs() < 1e-6;
+        assert!(cents(t.cost) && cents(t.proceeds) && cents(t.usd));
         let s = h.snapshot();
         assert!(s.positions.is_empty());
-        assert!((s.status.cash - (800.0 + t.proceeds)).abs() < 1e-9);
+        // the cash balance keeps the exact fill (at most half a cent away from the rounded receipt)
+        assert!((s.status.cash - (800.0 + t.proceeds)).abs() < 0.006);
         assert_eq!(s.closed.len(), 1);
         assert!(h.close(p.id, SellReason::Manual, "again").is_none());
+    }
+
+    #[test]
+    fn paused_notes_do_not_pile_up() {
+        let h = hub();
+        h.push_paused_note();
+        h.push_paused_note();
+        h.push_paused_note();
+        let n = h.snapshot().feed.iter().filter(|r| r.title.as_deref() == Some("En pausa")).count();
+        assert_eq!(n, 1);
     }
 
     #[test]

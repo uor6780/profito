@@ -224,6 +224,7 @@ impl Engine {
             };
             for order in buyer.on_callout(&hub.ctx(), &c, &quote).await {
                 match order {
+                    Order::Skip { why, .. } if why == profito_core::risk::BuyBlock::Paused.text(0) => hub.push_paused_note(),
                     Order::Skip { quote, why } => {
                         hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("No compra {}", quote.coin.symbol)), sub: format!("{} · {why}", c.caller.handle), ..Default::default() });
                     }
@@ -231,6 +232,10 @@ impl Engine {
                         // The hub re-checks every limit: the strategy cannot bypass them.
                         let usd = match hub.check_buy(&quote.coin.mint) {
                             Ok(allowed) => usd.min(allowed),
+                            Err((profito_core::risk::BuyBlock::Paused, _)) => {
+                                hub.push_paused_note();
+                                continue;
+                            }
                             Err((b, max)) => {
                                 hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("No compra {}", quote.coin.symbol)), sub: b.text(max), ..Default::default() });
                                 continue;

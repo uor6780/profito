@@ -37,6 +37,7 @@ mod setup;
 
 pub use admin::{Admin, LogRing, SETTING_SEED};
 pub use app_bridge::{AppBridge, AppCmd, UpdateInfo};
+pub use setup::SETTING_SETUP_DONE;
 pub use remote::{lan_ip, qr_json, qr_text, serve_remote, Remote};
 #[doc(hidden)]
 pub use remote::{b64, canonical, check_proof, make_proof, pair_request, sha256, unb64};

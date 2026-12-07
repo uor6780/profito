@@ -77,3 +77,78 @@ html[data-shell="mac"] .lights i{visibility:hidden}
 html[data-shell="other"] body[data-chrome]{--chrome-h:0px}
 html[data-shell="other"] .titlebar{display:none}
 .cmd{margin:0;padding:var(--s-3) var(--s-4);border-radius:var(--r-md,12px);background:var(--c-surface-2);color:var(--c-text-2);font-size:var(--fs-xs);line-height:1.7;white-space:pre-wrap;user-select:all}
+
+/* ───────── 0.2.1 UX pass ───────── */
+/* rows of label + value inside a list card get the same padding as .costs; long labels wrap instead of being cut */
+.list-rows>.kv{padding:var(--s-4) var(--s-5);gap:var(--s-4);align-items:flex-start;font-size:var(--fs-md);color:var(--c-text)}
+.list-rows>.kv+.kv,.list-rows>.lrow+.kv,.list-rows>.kv+.lrow{border-top:var(--hairline)}
+.list-rows>.kv>span{min-width:0;color:var(--c-text-2)}
+.list-rows>.kv>b{text-align:right;min-width:0;overflow-wrap:anywhere;flex:none;max-width:60%}
+.kv>span{min-width:0}
+.lrow>span:first-child,.lrow>label:not(.sw){min-width:0}
+.lrow>label:not(.sw){flex:1;font-size:var(--fs-md)}
+.numin em{min-width:14px;width:auto}
+.input--s{width:84px}
+.numin .input--s{flex:none}
+
+/* DEMO chip, toast action, phone chip waiting state */
+.demo{flex:none;padding:3px 8px;border-radius:var(--r-full);background:var(--c-accent-tint);color:var(--c-accent);font-size:var(--fs-2xs);font-weight:700;letter-spacing:.08em}
+.demo[hidden]{display:none}
+.toast__act{margin-left:6px;padding:0 4px;font-weight:700;text-decoration:underline;text-underline-offset:3px;color:#000}
+.phone[data-s="wait"] i{background:var(--warn)}
+
+/* "Avanzado" expander */
+.adv{border-radius:var(--r-lg);border:var(--hairline)}
+.adv>summary{list-style:none;cursor:pointer;padding:var(--s-4) var(--s-5);font-size:var(--fs-sm);font-weight:500;color:var(--c-text-2);display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.adv>summary::-webkit-details-marker{display:none}
+.adv>summary::after{content:"›";font-size:18px;color:var(--c-text-3);transition:transform var(--t-fast)}
+.adv[open]>summary::after{transform:rotate(90deg)}
+.adv__in{display:flex;flex-direction:column;gap:var(--s-4);padding:0 var(--s-4) var(--s-4)}
+.adv__in .sec-t{margin-bottom:0}
+.logs li.tech{display:block}.logs li.tech span{word-break:break-word}
+
+/* Control: one line per level */
+.risk__lines{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.risk__lines li{display:flex;gap:var(--s-3);align-items:baseline;padding:var(--s-2) var(--s-3);border-radius:var(--r-md);font-size:var(--fs-sm);color:var(--c-text-3)}
+.risk__lines li b{flex:none;min-width:52px;font-weight:600}
+.risk__lines li[aria-current]{background:var(--c-surface-2);color:var(--c-text)}
+.risk .seg button{min-width:0}
+
+/* sheets: the last rows are never hidden behind the sticky footer, and the status dots of the agent cards are not clipped */
+.sheet__body{padding-bottom:var(--s-8);scroll-padding-bottom:var(--s-10)}
+.agent{overflow:visible}.agent__top{padding-right:8px}.agent__live{margin:4px 4px 4px 0}
+.sheet__foot .sheet__note{margin-top:0}
+.addr span{min-width:0;overflow-wrap:anywhere}
+.link{min-height:0}
+.pair__t{text-align:center}
+
+/* ───────── mobile: every tap target >= 44 px ───────── */
+@media (max-width:860px){
+  :root{--tabs-h:52px;--note-h:44px}
+  .pill{height:44px;padding:0 var(--s-3)}
+  .avatar--tree{--size:44px}
+  .mtabs button,.tabs button,.seg button,.fchip,.btn--sm,.textbtn,.method{min-height:44px}
+  .mtabs button{height:44px}.tabs button{height:44px}.fchip{height:44px}
+  .seg button{height:44px}.btn--sm{height:44px}
+  .sheet__close,.sheet__back{width:44px;height:44px}
+  .sheet__back{margin:0 calc(var(--s-3) * -1) 0 calc(var(--s-4) * -1)}
+  .pc__tfs button,.pc__sw button{height:44px;min-width:44px}
+  .link,.lrow .link{display:inline-flex;align-items:center;min-height:44px;min-width:44px;padding:0 var(--s-2)}
+  .away__x{width:44px;height:44px;top:0;right:0}
+  .sw{height:44px}.sw input{inset:9px 0}
+  .note{gap:var(--s-3)}
+  .note>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .note__r{flex:none}.note__r a{display:inline-flex;align-items:center;min-height:44px;white-space:nowrap}
+  .note__r a .gh-long{display:none}
+  .toast__act{min-height:44px;padding:0 var(--s-3)}
+  .list-rows>.kv>b{max-width:55%}
+  .trow--open .btn{height:44px}
+  .controls .btn{height:44px}
+  .lrow{min-height:44px}
+  .input,.input--s{min-height:44px}
+  .appbar__brand{display:flex;align-items:center;min-height:44px;min-width:44px}
+  .note__r a{min-width:44px;justify-content:center}
+  .stats{height:44px}
+  .menu button,.menu [role=menuitem]{min-height:44px}
+  .trader{min-height:44px}
+}

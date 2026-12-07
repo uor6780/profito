@@ -10,7 +10,7 @@ const THRESH_DEFAULT = 250;
 
 function Engine() {
   const E = {
-    cash: 0, positions: [], closed: [], markers: [], feed: [], base: [], running: true, m2: false, sub: true, cancelled: false, offline: false,
+    cash: 0, positions: [], closed: [], markers: [], feed: [], base: [], running: false, m2: false, sub: true, cancelled: false, offline: false,
     RISK: { suave: { name: "Suave", pct: 0.10, coins: 5, stop: 0.05 }, medio: { name: "Medio", pct: 0.20, coins: 4, stop: 0.10 }, fuerte: { name: "Fuerte", pct: 0.30, coins: 3, stop: 0.15 } },
     THRESH: THRESH_DEFAULT, TFS, tf: "1H", meta: {}, startCash: 0,
     connected: false, everConnected: false, disconnected: true,
@@ -30,7 +30,10 @@ function Engine() {
   E.live = () => !!(E.meta && E.meta.mode === "live");
   Object.defineProperty(E, "paused", { get: () => paused, set: (v) => { paused = !!v; post(paused ? "/api/pause" : "/api/resume"); } });
   Object.defineProperty(E, "risk", { get: () => risk, set: (v) => { risk = v; post("/api/risk", { level: v }); } });
-  E.sell = (p) => post("/api/sell/" + p.id);
+  /* one source of truth for what a sale paid: the booked trade the daemon sends (proceeds, cost, net in whole cents) */
+  E.tradeFor = (id, ms = 2500) => new Promise((res) => { const t = E.closed.find((x) => x.id === id); if (t) return res(t);
+    const off = E.on("trade", (x) => { if (x.id === id) { off(); clearTimeout(tm); res(x); } }); const tm = setTimeout(() => { off(); res(null); }, ms); });
+  E.sell = (p) => post("/api/sell/" + p.id).then(async (r) => { if (r.ok) r.trade = await E.tradeFor(p.id); return r; });
   E.sellAll = (onStep, onEnd) => {                           /* pause + sell every open coin; onStep fires as each sale lands */
     const list = E.positions.slice(); paused = true; E.emit("mgr");
     if (!list.length) { onStep && onStep(0, 0); onEnd && onEnd({ ok: true }, list); return list; }
@@ -51,15 +54,22 @@ function Engine() {
   E.valueOf = (m) => E.positions.filter((p) => p.mgr === m).reduce((s, p) => s + val(p), 0);
 
   /* ───────── series (1-minute equity candles, grouped per timeframe) ───────── */
+  const STEPS = [21600, 3600, 900, 300, 60], eff = {};
+  const stepFor = (tf, fresh) => {                          /* the biggest candle size that still gives >= 12 candles from the history we have */
+    if (!fresh && eff[tf]) return eff[tf];
+    const [step] = TFS[tf], b = E.base, span = b.length > 1 ? b[b.length - 1].time - b[0].time : 0;
+    let s = step; for (const c of STEPS) { if (c > step) continue; s = c; if (span / c >= 12) break; }
+    return (eff[tf] = s);
+  };
   E.candleOf = (tf) => {
-    const [step] = TFS[tf], b = E.base, last = b[b.length - 1], from = Math.floor(last.time / step) * step;
+    const step = stepFor(tf), b = E.base, last = b[b.length - 1], from = Math.floor(last.time / step) * step;
     let i = b.length - 1; while (i > 0 && b[i - 1].time >= from) i--;
     let h = -Infinity, l = Infinity, v = 0; for (let k = i; k < b.length; k++) { h = Math.max(h, b[k].high); l = Math.min(l, b[k].low); v += b[k].v; }
     return { candle: { time: from, open: b[i].open, high: h, low: l, close: last.close }, vol: v };
   };
   E.series = (tf) => {
-    const [step, n] = TFS[tf], b = E.base, out = [], vol = [];
-    let i = Math.max(0, b.length - n * (step / 60)), cur = null;
+    const n = TFS[tf][1], step = stepFor(tf, true), b = E.base, out = [], vol = [];
+    let i = Math.max(0, b.length - n * (TFS[tf][0] / 60)), cur = null;
     for (; i < b.length; i++) {
       const c = b[i], bk = Math.floor(c.time / step) * step;
       if (!cur || cur.time !== bk) { cur = { time: bk, open: c.open, high: c.high, low: c.low, close: c.close }; out.push(cur); vol.push({ time: bk, value: 0 }); }

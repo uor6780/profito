@@ -14,9 +14,11 @@ V.pill = () => {
 
 /* ───────── BalanceChip: Total = efectivo + monedas ───────── */
 V.balance = () => {
-  const eq = E.base.length ? E.equity() : 0, ref = E.base.length ? E.equityAgo(86400) : 0, d = eq - ref, p = ref ? d / ref : 0;
+  const has = S.running && E.base.length;              /* before setup is done: 0 $, never invented money */
+  const eq = has ? E.equity() : 0, ref = has ? E.equityAgo(86400) : 0, d = eq - ref, p = ref ? d / ref : 0;
   $("#bal-val").textContent = A.usd(eq);
-  $("#bal-chg").innerHTML = E.base.length ? `${delta(d, A.pct(p, 2))}<i>24 h</i>` : "";
+  $("#bal-chg").innerHTML = has ? `${delta(d, A.pct(p, 2))}<i>24 h</i>` : "";
+  const demo = $("#demo"); if (demo) demo.hidden = !(S.running && E.meta && E.meta.market === "Simulado");
 };
 
 /* ───────── Band: offline / saldo bajo (one at a time) ───────── */
@@ -32,7 +34,7 @@ V.band = () => {
 
 /* ───────── StatusHeader: AgentTile ×(2|3) ───────── */
 V.status = () => {
-  const on = E.running, st = $("#status");
+  const on = S.running, st = $("#status");
   const tile = (k, txt, o = "") => `<div class="agent" id="ag-${k}" ${o}><div class="agent__top">${chip(k, true)}<span class="agent__live"></span></div><div class="agent__txt">${txt}</div></div>`;
   const mgr = (m) => { const n = E.coinsOf(m); return n ? `Mirando <b>${n}</b> ${n === 1 ? "moneda" : "monedas"}<span class="lg"> · ${A.usd(E.valueOf(m), 0)}</span>` : "Sin monedas ahora"; };
   const buyer = () => !on ? ["Inactivo", "data-off"] : E.offline ? ["Sin conexión", "data-off data-warn"] : E.cancelled ? ["Ha dejado de comprar", "data-off"] : E.paused ? ["En pausa", "data-off"] : ["<b>Esperando</b><span class=\"lg\"> avisos</span>", ""];
@@ -55,20 +57,24 @@ V.flight = (coin, to, from) => {                    /* a coin visibly travels bu
 /* ───────── FeedRow: title + one-line reason ───────── */
 V.feedRow = (r) => {
   const c = r.coin, k = r.kind; let l1 = "", right = "", s = "";
-  if (k === "buy") { l1 = `<span>Compra <b>${c.t}</b></span>`; right = `<span>${A.usd(r.amount, 0)}</span>`; }
+  if (k === "buy") { l1 = `<span>Compra <b>${c.t}</b></span>`; right = `<span>${A.usd(Math.abs(r.amount), 2)}</span>`; }
   else if (k === "handoff") l1 = `<span>Pasa <b>${c.t}</b> al Agente de venta ${r.to}</span>`;
   else if (k === "take") l1 = `<span>Recibe <b>${c.t}</b></span>`;
   else if (k === "transfer") l1 = `<span>Recibe <b>${c.t}</b> del Agente de venta ${r.from}</span>`;
-  else if (k === "watch") { l1 = `<span>Mirando <b>${c.t}</b></span>`; right = `<span>${A.usd(r.amount, 0)}</span>`; s = delta(r.pnl, A.pct(r.pnl)) + " · "; }
-  else if (k === "rug") { l1 = `<span><b style="color:var(--down)">Posible estafa</b> · vende <b>${c.t}</b></span>`; right = delta(r.amount, A.susd(r.amount, 0)); }
-  else if (k === "sell") { l1 = `<span>Vende <b>${c.t}</b> ${delta(r.pnl, A.pct(r.pnl))}</span>`; right = delta(r.amount, A.susd(r.amount, 0)); }
+  else if (k === "watch") { l1 = `<span>Mirando <b>${c.t}</b></span>`; right = `<span>${A.usd(r.amount, 2)}</span>`; s = delta(r.pnl, A.pct(r.pnl)) + " · "; }
+  else if (k === "rug") { l1 = `<span><b style="color:var(--down)">Posible estafa</b> · vende <b>${c.t}</b></span>`; right = delta(r.amount, A.susd(r.amount, 2)); }
+  else if (k === "sell") { l1 = `<span>Vende <b>${c.t}</b> ${delta(r.pnl, A.pct(r.pnl))}</span>`; right = delta(r.amount, A.susd(r.amount, 2)); }
   else if (k === "info") l1 = `<span><b>${r.title || (r.agent === "m2" ? "Nuevo agente de venta" : "En marcha")}</b></span>`;
   const logo = c ? `<span class="frow__logo">${coinImg(c)}${k === "buy" ? avatarImg(r.trader) : ""}</span>` : `<span class="frow__logo"><img src="brand/tree-white.svg" alt=""></span>`;
   const sd = k === "sell" || k === "rug" ? A.dir(r.amount) : "";
-  return `<article class="frow${r.live ? " is-new" : ""}" data-id="${r.id}" data-kind="${k}" data-s="${sd}">${logo}<div class="frow__main"><div class="frow__l1">${chip(r.agent)}${l1}</div><div class="frow__sub">${s}${r.sub || ""}</div></div><div class="frow__r">${right || "<span></span>"}${ts(r.ts)}</div></article>`;
+  return `<article class="frow${r.live ? " is-new" : ""}" data-id="${r.id}" data-kind="${k}" data-s="${sd}"${r.title === "En pausa" ? " data-paused" : ""}>${logo}<div class="frow__main"><div class="frow__l1">${chip(r.agent)}${l1}</div><div class="frow__sub">${s}${r.sub || ""}</div></div><div class="frow__r">${right || "<span></span>"}${ts(r.ts)}</div></article>`;
 };
+/* while paused the daemon used to add one "No compra X · Agentes en pausa" row per callout: show ONE "En pausa" line instead */
+const PAUSE_SUB = "No compro nada nuevo hasta que reanudes. Las monedas abiertas siguen vigiladas";
 V.pushFeed = (r, live) => {
-  const f = $("#feed"), el = document.createElement("div"); el.innerHTML = V.feedRow(r); const node = el.firstElementChild;
+  const f = $("#feed"), el = document.createElement("div");
+  if (r.kind === "info" && /pausa/i.test(r.sub || "") && /^No compra /.test(r.title || "")) r = { ...r, coin: null, title: "En pausa", sub: PAUSE_SUB };
+  if (r.kind === "info" && r.title === "En pausa") { const first = f.firstElementChild; if (first && first.hasAttribute("data-paused")) { const t = $("time", first); if (t) { t.dataset.ts = r.ts; t.textContent = A.ago(r.ts); } return; } } el.innerHTML = V.feedRow(r); const node = el.firstElementChild;
   f.prepend(node); if (live && f.scrollTop > 4) f.scrollTop += node.offsetHeight;
   while (f.children.length > 80) f.lastElementChild.remove();
 };
@@ -77,11 +83,12 @@ V.pushFeed = (r, live) => {
 V.tradeRow = (t, isNew) => `<article class="trow${isNew ? " is-new" : ""}" data-closed="${t.id}" data-s="${A.dir(t.usd)}"><div class="trow__id">${coinImg(t.coin, "coin--sm")}<div><b>${t.coin.t}</b>${chip("m" + t.mgr)}</div></div>
   <span class="trow__mc" title="Valor de mercado">${A.mc(t.mc0)}<em>→</em>${A.mc(t.mc1)}</span>
   <span class="trow__res">${delta(t.usd, A.susd(t.usd))}<small>${delta(t.pct, A.pct(t.pct))}</small></span>${ts(t.closedAt)}</article>`;
-const posMc = (p) => `${A.usd(p.cost, 0)}<em>→</em>${A.usd(E.val(p), 0)}`, posRes = (p) => `${delta(E.val(p) - p.cost, A.susd(E.val(p) - p.cost))}<small>${delta(p.pnl, A.pct(p.pnl))}</small>`;
+const posMc = (p) => `${A.usd(p.cost, 2)}<em>→</em>${A.usd(E.val(p), 2)}`, posRes = (p) => `${delta(E.val(p) - p.cost, A.susd(E.val(p) - p.cost))}<small>${delta(p.pnl, A.pct(p.pnl))}</small>`;
 V.posRow = (p) => `<article class="trow trow--open" data-pid="${p.id}" data-s="${A.dir(p.pnl)}"><div class="trow__id">${coinImg(p.coin, "coin--sm")}<div><b>${p.coin.t}</b>${chip(p.mgr ? "m" + p.mgr : "buyer")}</div></div>
   <span class="trow__mc">${posMc(p)}</span><span class="trow__res">${posRes(p)}</span><button class="btn btn--sell btn--sm" data-sell="${p.id}">Vender</button></article>`;
 V.lists = () => {
   const ln = $("#list");
+  if (!S.running) { ln.innerHTML = `<p class="none">${S.tab === "open" ? "Sin monedas abiertas" : "Aún no hay operaciones cerradas"}</p>`; $("#n-closed").textContent = 0; $("#n-open").textContent = 0; return; }
   if (S.tab === "closed") ln.innerHTML = E.closed.slice(0, 60).map((t) => V.tradeRow(t)).join("") || `<p class="none">Aún no hay operaciones cerradas</p>`;
   else {
     const ids = E.positions.map((p) => p.id).join(), have = $$(".trow--open", ln).map((e) => e.dataset.pid).join();
@@ -91,6 +98,7 @@ V.lists = () => {
   $("#n-closed").textContent = E.closed.length; $("#n-open").textContent = E.positions.length;
 };
 V.prependTrade = (t) => {
+  if (!S.running) return;
   $("#n-closed").textContent = E.closed.length; $("#n-open").textContent = E.positions.length;
   if (S.tab !== "closed") return; const ln = $("#list"), d = document.createElement("div"); d.innerHTML = V.tradeRow(t, true); ln.querySelector(".none")?.remove(); const nr = d.firstElementChild; ln.prepend(nr); nr.addEventListener("animationend", () => nr.classList.remove("is-new"), { once: true });
   if (ln.scrollTop > 4) ln.scrollTop += ln.firstElementChild.offsetHeight; while (ln.children.length > 60) ln.lastElementChild.remove();
@@ -103,7 +111,7 @@ V.statsData = () => {
   return { n, wins, losses: n - wins, rate: wins / n, net, best, worst, rugs: c.filter((t) => t.rug).length, avg: c.reduce((s, t) => s + t.cost, 0) / n };
 };
 V.stats = () => {
-  const d = V.statsData(), b = $("#stats");
+  const d = S.running ? V.statsData() : { n: 0 }, b = $("#stats");
   b.innerHTML = d.rate === undefined ? `<span>Aún sin datos<i class="sep"> · </i>${d.n} de 10 operaciones</span>`
     : `<span class="dim">30 d</span><span><b>${Math.round(d.rate * 100)} %</b> acertadas<i class="sep"> · </i>${delta(d.net, A.susd(d.net))} neto<i class="sep"> · </i>peor ${A.pct(d.worst.pct, 0)}</span>`;
 };
@@ -124,15 +132,18 @@ V.controls = () => {
 
 /* ───────── EquityChart ───────── */
 V.mountChart = () => {
-  if (S.chart) return; $("#chart").hidden = false; $("#ghost").hidden = true;
+  if (!S.running) { $("#chart").hidden = true; $("#ghost").hidden = false; return; }
+  $("#chart").hidden = false; $("#ghost").hidden = true;
+  if (S.chart) return;
   S.chart = PFChart.mount($("#chart"), { title: "Total", tf: E.tf, tfs: [["1H", "1H"], ["1D", "1D"], ["1W", "1W"], ["1M", "1M"]], minMove: 0.01,
     fmt: (v) => A.num(v, 2), fmtVol: (v) => `${A.num(v, 0)}${NB}$`, onTf: (k) => { E.tf = k; V.loadChart(); } });
   V.loadChart();
 };
-V.loadChart = () => { if (!S.chart) return; const { candles, vol } = E.series(E.tf); S.chart.set({ candles, vol, markers: E.markers, base: candles[0].open }); };
+V.loadChart = () => { if (!S.chart || !S.running) return; const { candles, vol } = E.series(E.tf); S.chart.set({ candles, vol, markers: E.markers, base: candles[0].open }); };
 
 /* ───────── PhoneChip (titlebar): paired device state ───────── */
-V.phone = () => { const b = $("#phone"); if (!b) return; b.dataset.s = S.phone ? "on" : "off"; $(".phone__t", b).textContent = S.phone ? "Móvil conectado" : "Conectar móvil"; };
+V.phone = () => { const b = $("#phone"); if (!b) return; const st = S.phone ? "on" : S.phoneOn ? "wait" : "off"; b.dataset.s = st;
+  $(".phone__t", b).textContent = S.phone ? "Móvil conectado" : S.phoneOn ? "Móvil activado · sin conectar" : "Conectar móvil"; };
 
 V.all = () => { V.pill(); V.balance(); V.band(); V.phone(); V.status(); V.controls(); V.stats(); V.lists(); };
 })();

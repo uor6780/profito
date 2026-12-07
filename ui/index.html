@@ -13,12 +13,12 @@
   <a class="appbar__brand" href="index.html" aria-label="Profito"><img src="brand/logo-white.svg" alt="Profito"></a>
   <div class="appbar__r">
     <button class="pill" id="pill" aria-label="Control de los agentes" hidden></button>
-    <button class="bal" id="bal" aria-label="Tu dinero"><span class="bal__txt"><span class="bal__val" id="bal-val">0,00 $</span><span class="bal__chg" id="bal-chg"></span></span></button>
+    <span class="demo" id="demo" title="Mercado y dinero simulados" hidden>DEMO</span><button class="bal" id="bal" aria-label="Tu dinero"><span class="bal__txt"><span class="bal__val" id="bal-val">0,00 $</span><span class="bal__chg" id="bal-chg"></span></span></button>
     <button class="avatar avatar--tree avatar--btn" id="avatar" aria-label="Menú" aria-haspopup="menu" aria-expanded="false"><img src="brand/tree-white.svg" alt=""></button>
   </div>
 </header>
 <div class="menu" id="menu" role="menu" hidden>
-  <button data-go="add" role="menuitem">Añadir dinero</button><button data-go="out" role="menuitem">Retirar</button><button data-go="moves" role="menuitem">Movimientos</button><button data-go="wallet" role="menuitem">Tu wallet</button><button data-go="usage" role="menuitem">Uso</button><button data-go="adv" role="menuitem">Ajustes avanzados</button><hr><button data-go="help" role="menuitem">Ayuda</button>
+  <button data-go="setup" role="menuitem" hidden>Configurar Profito</button><button data-go="add" role="menuitem">Añadir dinero</button><button data-go="out" role="menuitem">Retirar</button><button data-go="moves" role="menuitem">Movimientos</button><button data-go="wallet" role="menuitem">Tu wallet</button><button data-go="pair" role="menuitem">Conectar móvil</button><button data-go="usage" role="menuitem">Uso</button><button data-go="adv" role="menuitem">Ajustes avanzados</button><hr><button data-go="help" role="menuitem">Ayuda</button>
 </div>
 
 <!-- Band: offline / low balance (one at a time) -->
@@ -55,7 +55,7 @@
 
 <!-- ControlBar: Pausar / Vender todo (fixed; bottom of the agents pane on desktop, full width on mobile) -->
 <div class="controls" id="controls" hidden></div>
-<footer class="note"><span>La IA puede equivocarse a veces. <b id="modetxt">Modo papel: dinero simulado.</b></span><span class="note__r"><span>v0.2.0</span><a href="https://github.com/OWNER/profito" target="_blank" rel="noopener">Código abierto · GitHub</a></span></footer>
+<footer class="note"><span>La IA puede equivocarse a veces. <b id="modetxt">Modo papel: dinero simulado.</b></span><span class="note__r"><span>v0.2.1</span><a href="https://github.com/OWNER/profito" target="_blank" rel="noopener"><span class="gh-long">Código abierto · </span>GitHub</a></span></footer>
 <!-- UpdateToast -->
 <div class="update" id="update" role="status" hidden><div><b>Actualización disponible</b><small>v0.9.3 · mejor detección de estafas</small></div><button class="btn btn--secondary btn--sm" id="update-later">Luego</button><button class="btn btn--primary btn--sm" id="update-go">Reiniciar y actualizar</button></div>
 <div class="toast" id="toast" role="status" hidden></div>

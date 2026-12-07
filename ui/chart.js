@@ -20,7 +20,11 @@ const utcLabel = () => { try { const p = new Intl.DateTimeFormat("en", { timeZon
 const D = (t, f) => f.format(new Date(t * 1000));
 
 function mount(host, o) {
-  const LW = window.LightweightCharts, S = { o, tf: o.tf, candles: [], vol: [], map: new Map(), mk: [], hover: null };
+  const LW = window.LightweightCharts, S = { o, tf: o.tf, candles: [], vol: [], map: new Map(), mk: [], hover: null, pct: false };
+  /* "%" mode re-bases the series ourselves (0 % = the first candle's open) so the axis, the last-price tag and the legend all agree */
+  const T = (v) => (S.pct && S.b0 ? (v / S.b0 - 1) * 100 : v);
+  const fmtv = (v) => (S.pct ? `${v < 0 ? "−" : "+"}${f2(v)}${NB}%` : o.fmt(v));
+  const shown = (c) => (S.pct ? { ...c, open: T(c.open), high: T(c.high), low: T(c.low), close: T(c.close) } : c);
   host.innerHTML = `<div class="pc"><div class="pc__body"><div class="pc__plot"></div><div class="pc__legend"><div class="pc__l1"></div><div class="pc__l2"></div></div><span class="pc__tag"></span><div class="pc__mk"></div></div>
     <div class="pc__foot"><div class="pc__tfs" role="tablist" aria-label="Periodo">${o.tfs.map(([k, l]) => `<button role="tab" data-tf="${k}" aria-selected="${k === o.tf}">${l}</button>`).join("")}</div>
       <div class="pc__r"><time class="pc__clock"></time><span class="pc__sw"><button data-m="pct" aria-pressed="false" title="Porcentaje">%</button><button data-m="log" aria-pressed="false" title="Escala logarítmica">log</button><button data-m="auto" aria-pressed="true" title="Escala automática">auto</button></span></div></div></div>`;
@@ -35,22 +39,22 @@ function mount(host, o) {
     localization: { timeFormatter: (t) => `${D(t, dfDay)} ${D(t, dfHour)}`, priceFormatter: (v) => blank(v) },
     handleScale: { axisPressedMouseMove: true }, kineticScroll: { touch: false } });
   const cs = chart.addCandlestickSeries({ upColor: up, downColor: down, borderUpColor: up, borderDownColor: down, wickUpColor: up, wickDownColor: down, lastValueVisible: false,
-    priceLineVisible: true, priceLineStyle: 1, autoscaleInfoProvider: (orig) => { const r = orig(); if (!r || !r.priceRange) return r; const a = r.priceRange.minValue, b = r.priceRange.maxValue, mid = (a + b) / 2, min = Math.abs(mid) * 0.012; if (b - a >= min) return r; return { ...r, priceRange: { minValue: mid - min / 2, maxValue: mid + min / 2 } }; },
+    priceLineVisible: true, priceLineStyle: 1, autoscaleInfoProvider: (orig) => { const r = orig(); if (!r || !r.priceRange) return r; const a = r.priceRange.minValue, b = r.priceRange.maxValue, mid = (a + b) / 2, min = S.pct ? 0.2 : Math.abs(mid) * 0.012; if (b - a >= min) return r; return { ...r, priceRange: { minValue: mid - min / 2, maxValue: mid + min / 2 } }; },
      priceLineWidth: 1, priceLineColor: up, priceFormat: { type: "custom", minMove: o.minMove || 0.01, formatter: (v) => blank(v) } });
   const vs = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 }, borderVisible: false });
   /* price-axis ticks that would sit under the last-price tag are blanked (the tag is an HTML overlay) */
-  function blank(v) { const l = S.last; if (l != null && S.ready) { const a = cs.priceToCoordinate(v), b = cs.priceToCoordinate(l); if (a != null && b != null && Math.abs(a - b) < 15) return ""; } return o.fmt(v); }
+  function blank(v) { const l = S.last; if (l != null && S.ready) { const a = cs.priceToCoordinate(v), b = cs.priceToCoordinate(T(l)); if (a != null && b != null && Math.abs(a - b) < 15) return ""; } return fmtv(v); }
 
   const place = () => {
-    if (!S.last) return; const y = cs.priceToCoordinate(S.last), h = plot.clientHeight - 26;
-    if (y == null || y < 6 || y > h) { tag.style.opacity = 0; } else { tag.textContent = o.fmt(S.last); tag.style.top = y + "px"; tag.style.width = chart.priceScale("right").width() + "px"; tag.style.opacity = 1; }
+    if (!S.last) return; const y = cs.priceToCoordinate(T(S.last)), h = plot.clientHeight - 26;
+    if (y == null || y < 6 || y > h) { tag.style.opacity = 0; } else { tag.textContent = fmtv(T(S.last)); tag.style.top = y + "px"; tag.style.width = chart.priceScale("right").width() + "px"; tag.style.opacity = 1; }
     placeMarkers();
   };
   const soon = () => requestAnimationFrame(place);
   function placeMarkers() {
     const ts = chart.timeScale(), W = plot.clientWidth - chart.priceScale("right").width(), items = [];
-    S.mk.forEach(m => { const c = S.map.get(m.t); if (!c) return; const x = ts.timeToCoordinate(m.t), y = cs.priceToCoordinate(c.high); if (x == null || y == null || x < 14 || x > W - 6) return; items.push({ m, x, y }); });
+    S.mk.forEach(m => { const c = S.map.get(m.t); if (!c) return; const x = ts.timeToCoordinate(m.t), y = cs.priceToCoordinate(T(c.high)); if (x == null || y == null || x < 14 || x > W - 6) return; items.push({ m, x, y }); });
     items.sort((a, b) => a.x - b.x); let px = -99, k = 0; const minY = host.querySelector(".pc__legend").offsetHeight + 24;
     mkEl.innerHTML = items.map(({ m, x, y }) => { k = x - px < 22 ? k + 1 : 0; px = x;
       const style = `left:${(x + k * 13).toFixed(1)}px;top:${Math.max(minY, y - 20 - (k % 2) * 4).toFixed(1)}px;--ring:${m.ring || (m.side === "sell" ? "var(--down)" : "var(--up)")}`;
@@ -67,7 +71,7 @@ function mount(host, o) {
     const c = S.hover || S.candles[S.candles.length - 1]; if (!c) return;
     const i = S.candles.indexOf(c), prev = i > 0 ? S.candles[i - 1].close : (S.base ?? c.open), d = c.close - prev, p = prev ? d / prev * 100 : 0, col = c.close >= c.open ? "var(--up)" : "var(--down)";
     const v = S.volMap.get(c.time), when = S.tf !== "1Y" ? `${D(c.time, dfDay)} ${D(c.time, dfHour)}` : D(c.time, dfDay);
-    L1.innerHTML = `<span class="pc__ti">${o.title}</span><span class="pc__when">${when}</span><span class="pc__v" style="--c:${col}"><span class="pc__ohl"><i>O</i>${o.fmt(c.open)} <i>H</i>${o.fmt(c.high)} <i>L</i>${o.fmt(c.low)} </span><i>C</i>${o.fmt(c.close)} <span>${d >= 0 ? "+" : "−"}${(o.fmtD || o.fmt)(Math.abs(d))} (${d >= 0 ? "+" : "−"}${f2(p)}${NB}%)</span></span>`;
+    L1.innerHTML = `<span class="pc__ti">${o.title}</span><span class="pc__when">${when}</span><span class="pc__v" style="--c:${col}"><span class="pc__ohl"><i>O</i>${fmtv(T(c.open))} <i>H</i>${fmtv(T(c.high))} <i>L</i>${fmtv(T(c.low))} </span><i>C</i>${fmtv(T(c.close))} <span>${d >= 0 ? "+" : "−"}${(o.fmtD || o.fmt)(Math.abs(d))} (${d >= 0 ? "+" : "−"}${f2(p)}${NB}%)</span></span>`;
     L2.innerHTML = `<span class="pc__ti">Volumen</span><span class="pc__v" style="--c:${col}">${v != null ? (o.fmtVol || ((x) => f2(x)))(v) : "—"}</span>`;
   }
   chart.subscribeCrosshairMove(p => { S.hover = p.time ? S.map.get(p.time) || null : null; legend(); });
@@ -76,17 +80,18 @@ function mount(host, o) {
   const clock = $(".pc__clock"), tick = () => { clock.textContent = `${dfClock.format(new Date())} ${utcLabel()}`; }; tick(); S.clk = setInterval(tick, 1000);
   host.querySelectorAll(".pc__tfs button").forEach(b => b.onclick = () => { S.tf = b.dataset.tf; host.querySelectorAll(".pc__tfs button").forEach(x => x.setAttribute("aria-selected", x === b)); o.onTf && o.onTf(S.tf); });
   const sw = (m) => host.querySelector(`.pc__sw [data-m=${m}]`), flip = (b) => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true");
-  const scaleMode = () => chart.priceScale("right").applyOptions({ mode: sw("pct").getAttribute("aria-pressed") === "true" ? 2 : sw("log").getAttribute("aria-pressed") === "true" ? 1 : 0, autoScale: sw("auto").getAttribute("aria-pressed") === "true" });
+  const scaleMode = () => chart.priceScale("right").applyOptions({ mode: sw("pct").getAttribute("aria-pressed") !== "true" && sw("log").getAttribute("aria-pressed") === "true" ? 1 : 0, autoScale: sw("auto").getAttribute("aria-pressed") === "true" });
   host.querySelectorAll(".pc__sw button").forEach(b => b.onclick = () => { if (b.dataset.m === "pct" && b.getAttribute("aria-pressed") !== "true") sw("log").setAttribute("aria-pressed", "false"); if (b.dataset.m === "log" && b.getAttribute("aria-pressed") !== "true") sw("pct").setAttribute("aria-pressed", "false");
-    flip(b); scaleMode(); soon(); });
+    flip(b); S.pct = sw("pct").getAttribute("aria-pressed") === "true"; scaleMode(); redraw(); });
 
   const col = (c) => c.close >= c.open ? up : down;
   const volPt = (v, c) => ({ time: v.time, value: v.value, color: c.close >= c.open ? css("--up-fade") : css("--down-fade") });
+  const redraw = () => { if (!S.candles.length) return; cs.setData(S.candles.map(shown)); const l = S.candles[S.candles.length - 1]; S.last = l.close; legend(); chart.timeScale().fitContent(); soon(); setTimeout(place, 60); };
   const api = {
     set({ candles, vol, markers, base }) {
-      S.candles = candles; S.base = base; S.map = new Map(candles.map(c => [c.time, c])); S.volMap = new Map(vol.map(v => [v.time, v.value])); S.hover = null;
+      S.candles = candles; S.base = base; S.b0 = candles.length ? candles[0].open : base; S.map = new Map(candles.map(c => [c.time, c])); S.volMap = new Map(vol.map(v => [v.time, v.value])); S.hover = null;
       api.mark(markers, true);
-      cs.setData(candles); vs.setData(vol.map((v, i) => volPt(v, candles[i] || candles[candles.length - 1])));
+      cs.setData(candles.map(shown)); vs.setData(vol.map((v, i) => volPt(v, candles[i] || candles[candles.length - 1])));
       const l = candles[candles.length - 1]; S.last = l.close; S.ready = true; cs.applyOptions({ priceLineColor: col(l) }); tag.style.background = col(l); tag.style.color = l.close >= l.open ? "var(--on-up)" : "var(--on-down)";
       chart.timeScale().fitContent(); legend(); soon(); setTimeout(place, 60);
     },
@@ -99,7 +104,7 @@ function mount(host, o) {
     live(c, v) {
       const i = S.candles.length - 1; if (S.candles[i].time !== c.time) { S.candles.push(c); S.map.set(c.time, c); } else Object.assign(S.candles[i], c);
       if (v != null) S.volMap.set(c.time, v);
-      cs.update(c); if (v != null) vs.update(volPt({ time: c.time, value: v }, c));
+      cs.update(shown(c)); if (v != null) vs.update(volPt({ time: c.time, value: v }, c));
       S.last = c.close; cs.applyOptions({ priceLineColor: col(c) }); tag.style.background = col(c); tag.style.color = c.close >= c.open ? "var(--on-up)" : "var(--on-down)"; if (!S.hover) legend(); place();
     },
     destroy() { clearInterval(S.clk); chart.remove(); host.innerHTML = ""; },

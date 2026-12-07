@@ -4,7 +4,7 @@
 (() => {
 const PF = window.PF; if (!PF) return;
 const { A, NB, $, $$, E, S, F, V, sheet, toast, kv, delta, coinImg, avatarImg, parseAmt, nextTs, store } = PF;
-const usd = (n, d) => A.usd(n, d === undefined ? (Math.abs(n % 1) < 0.005 ? 0 : 2) : d);
+const usd = (n, d) => A.usd(n, d === undefined ? 2 : d);   /* sale amounts: always 2 decimals, comma decimals (es-ES) */
 const dS = A.dshort, dL = A.dlong;
 const primary = (id, t, x = "") => `<button class="btn btn--primary btn--lg btn--block" id="${id}" ${x}>${t}</button>`;
 const second = (id, t, x = "") => `<button class="btn btn--secondary btn--lg btn--block" id="${id}" ${x}>${t}</button>`;
@@ -17,8 +17,12 @@ const steps = (a) => `<ol class="steps">${a.map(([s, t, n]) => `<li data-s="${s}
 
 /* ───────── RiskPicker (used in Activate step 2 and Control) ───────── */
 const riskNums = (k) => { const r = E.RISK[k]; return kv("Por compra", `${Math.round(r.pct * 100)} % de tu dinero`) + kv("Monedas a la vez", `hasta ${r.coins}`) + kv("Se frena si hoy pierdes", `${Math.round(r.stop * 100)} %`); };
-const riskPicker = () => `<div class="risk"><div class="seg" id="risk">${Object.entries(E.RISK).map(([k, v]) => `<button data-r="${k}" aria-pressed="${k === E.risk}">${v.name}</button>`).join("")}</div><div class="risk__nums" id="rnums">${riskNums(E.risk)}</div></div>`;
-const wireRisk = (b, cb) => $$("#risk button", b).forEach((x) => x.onclick = () => { E.risk = x.dataset.r; $$("#risk button", b).forEach((y) => y.setAttribute("aria-pressed", y === x)); $("#rnums", b).innerHTML = riskNums(E.risk); V.pill(); cb && cb(); });
+const RISK_ORDER = ["suave", "medio", "fuerte"];
+const RISK_TXT = { suave: "Pierdes menos, ganas menos.", medio: "Equilibrio entre ganar y arriesgar.", fuerte: "Puedes ganar más, pero también perder más." };
+const riskKeys = () => RISK_ORDER.filter((k) => E.RISK[k]).concat(Object.keys(E.RISK).filter((k) => !RISK_ORDER.includes(k)));
+const riskLines = () => `<ul class="risk__lines">${riskKeys().map((k) => `<li data-k="${k}"${k === E.risk ? ' aria-current="true"' : ""}><b>${E.RISK[k].name}</b><span>${RISK_TXT[k] || ""}</span></li>`).join("")}</ul>`;
+const riskPicker = () => `<div class="risk"><div class="seg" id="risk">${riskKeys().map((k) => `<button data-r="${k}" aria-pressed="${k === E.risk}">${E.RISK[k].name}</button>`).join("")}</div>${riskLines()}<div class="risk__nums" id="rnums">${riskNums(E.risk)}</div></div>`;
+const wireRisk = (b, cb) => $$("#risk button", b).forEach((x) => x.onclick = () => { E.risk = x.dataset.r; $$("#risk button", b).forEach((y) => y.setAttribute("aria-pressed", y === x)); $$(".risk__lines li", b).forEach((li) => li.toggleAttribute("aria-current", li.dataset.k === E.risk)); $("#rnums", b).innerHTML = riskNums(E.risk); V.pill(); cb && cb(); });
 
 /* ═════════════ MONEY ═════════════ */
 /* Withdraw */

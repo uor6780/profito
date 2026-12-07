@@ -11,11 +11,11 @@ const menu = $("#menu"), av = $("#avatar");
 const closeMenu = () => { menu.hidden = true; av.setAttribute("aria-expanded", "false"); };
 av.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; av.setAttribute("aria-expanded", String(!menu.hidden)); };
 document.addEventListener("click", closeMenu); document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
-const GO = { add: () => F.add(), out: () => F.withdraw(), moves: () => F.moves(), wallet: () => F.wallet(), usage: () => F.usage(), adv: () => F.adv(), help: F.help, pc: () => F.pair() };
+const GO = { add: () => F.add(), out: () => F.withdraw(), setup: () => F.setupResume(), pair: () => F.pair(), moves: () => F.moves(), wallet: () => F.wallet(), usage: () => F.usage(), adv: () => F.adv(), help: F.help, pc: () => F.pair() };
 $$("[data-go]", menu).forEach((b) => b.onclick = () => GO[b.dataset.go]());
 $("#bal").onclick = F.cash;
 $("#pill").onclick = () => F.control();
-$("#activate").onclick = () => F.setup(1);
+$("#activate").onclick = () => F.setupResume();
 $("#phone").onclick = () => F.pair();
 $("#update-later").onclick = () => ($("#update").hidden = true);
 $("#update-go").onclick = async () => { const r = await E.api("POST", "/api/app/update", {}); if (!r.ok) return toast(r.error); $("#update").hidden = true; toast("Actualizando… Profito se reiniciará"); };
@@ -37,30 +37,45 @@ document.addEventListener("click", (e) => {
 $("#list").addEventListener("click", (e) => { const r = e.target.closest("[data-closed]"); if (r) F.trade(E.closed.find((t) => t.id == r.dataset.closed)); });
 
 /* ───────── engine events → views (rows appear the instant they exist) ───────── */
-E.on("feed", (r) => V.pushFeed(r, true));
-E.on("trade", (t) => { V.prependTrade(t); V.stats(); V.controls(); if (E.cancelled && !E.positions.length) toast("Todas tus monedas están cerradas."); });
+E.on("feed", (r) => S.running && V.pushFeed(r, true));
+E.on("trade", (t) => { if (!S.running) return; V.prependTrade(t); V.stats(); V.controls(); if (E.cancelled && !E.positions.length) toast("Todas tus monedas están cerradas."); });
 E.on("mgr", () => { V.status(); V.pill(); V.controls(); V.band(); });
-E.on("flight", (d) => V.flight(d.coin, d.to, d.from));
-E.on("mk", () => S.chart && S.chart.mark(E.markers));
-E.on("tick", (d) => { S.chart && S.chart.live(d.candle, d.vol); V.balance(); V.band(); });
+E.on("flight", (d) => S.running && V.flight(d.coin, d.to, d.from));
+E.on("mk", () => S.running && S.chart && S.chart.mark(E.markers));
+E.on("tick", (d) => { if (!S.running) return; S.chart && S.chart.live(d.candle, d.vol); V.balance(); V.band(); });
 $$("#tabs button").forEach((b) => b.onclick = () => { S.tab = b.dataset.t; $$("#tabs button").forEach((x) => x.setAttribute("aria-selected", x === b)); V.lists(); });
 $$("#mtabs button").forEach((b) => b.onclick = () => { $("#split").dataset.tab = b.dataset.t; $$("#mtabs button").forEach((x) => x.setAttribute("aria-selected", x === b)); if (b.dataset.t === "data") requestAnimationFrame(V.loadChart); });
 setInterval(() => { const n = Date.now(); $$("time[data-ts]").forEach((t) => { t.textContent = A.ago(+t.dataset.ts, n); }); if (S.tab === "open") V.lists(); V.status(); }, 1000);
 
 /* ───────── boot: the daemon is the source of truth; wait for its first snapshot ───────── */
 let booted = false;
+/* First-run state: the empty page (0 $, no feed, no chart) until setup is done or skipped on purpose. */
+PF.setupDone = null;
+PF.loadSetup = async () => { const r = await E.api("GET", "/api/setup"); PF.setupDone = r.ok ? !!r.data.done : true; return PF.setupDone; };
+PF.demo = () => !!(E.meta && E.meta.market === "Simulado");
+/* `Retirar` makes no sense with simulated money; "Configurar Profito" is in the menu only while setup is pending */
+PF.applyMode = () => { const paper = !E.live(); $$("[data-go=out]", menu).forEach((b) => (b.hidden = paper)); $$("[data-go=setup]", menu).forEach((b) => (b.hidden = PF.setupDone !== false));
+  if (PF.demo()) $("#modetxt").textContent = "DEMO: mercado y dinero simulados."; };
+/* setup just finished: the daemon was paused while nothing was configured, so drop the "En pausa" notes it wrote meanwhile */
+PF.finishSetup = () => { PF.setupDone = true; E.feed = E.feed.filter((r) => !(r.kind === "info" && r.title === "En pausa")); PF.render(); };
+PF.render = () => {
+  S.running = PF.setupDone !== false; E.running = S.running;
+  $("#empty").hidden = S.running; $("#feed").hidden = !S.running;
+  const f = $("#feed"); f.replaceChildren(); if (S.running) E.feed.slice().reverse().forEach((r) => V.pushFeed(r, false));
+  S.moves = E.live() || !S.running ? [] : [{ id: "PF-paper", k: "dep", title: "Depósito", sub: "Dinero simulado (modo papel)", amt: E.startCash, fee: 0, ts: 0, st: "ok" }];
+  PF.modeBanner && PF.modeBanner(); PF.applyMode();
+  V.all(); V.away(); V.mountChart(); if (S.running) V.loadChart();
+};
 if (PF.LIVE) {
   $("#empty").hidden = true; V.band();
   let seenMode = null;
-  E.on("snapshot", () => {                          /* first connect and every reconnect */
+  E.on("snapshot", async () => {                    /* first connect and every reconnect */
     const m = E.meta && E.meta.mode;
     if (seenMode && m && m !== seenMode) { location.reload(); return; }   /* the daemon restarted in another mode */
     seenMode = m;
-    PF.modeBanner && PF.modeBanner();
-    S.moves = E.live() ? [] : [{ id: PF.newId(), k: "dep", title: "Depósito", sub: "Dinero simulado (modo papel)", amt: E.startCash, fee: 0, ts: Date.now() - 1000, st: "ok" }];
-    const f = $("#feed"); f.innerHTML = ""; E.feed.slice().reverse().forEach((r) => V.pushFeed(r, false));
-    S.running = true; V.all(); V.away();
-    if (!booted) { booted = true; V.mountChart(); PF.afterBoot && PF.afterBoot(); } else V.loadChart();
+    if (PF.REMOTE) PF.setupDone = true; else await PF.loadSetup();
+    PF.render();
+    if (!booted) { booted = true; PF.afterBoot && PF.afterBoot(); }
   });
   if (PF.REMOTE) {                                 /* the phone: pair first (QR fragment) if needed, then connect with signed requests */
     window.PFRemote.boot().then((r) => { if (r.ok) E.connect(); else F.remoteSetup(r.error); });
