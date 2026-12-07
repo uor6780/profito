@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="brand/favicon.svg"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="sheets.css"><link rel="stylesheet" href="app-shell.css"><title>Profito</title></head>
+<body>
+<!-- Titlebar: desktop window chrome (Tauri, decorations off). Draggable; hidden in the phone remote layout -->
+<div class="titlebar" id="titlebar" data-tauri-drag-region>
+  <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+  <span class="titlebar__t">Profito</span>
+  <button class="phone" id="phone" data-s="off"><i></i><span class="phone__t">Conectar móvil</span></button>
+</div>
+
+<!-- AppBar -->
+<header class="appbar">
+  <a class="appbar__brand" href="index.html" aria-label="Profito"><img src="brand/logo-white.svg" alt="Profito"></a>
+  <div class="appbar__r">
+    <button class="pill" id="pill" aria-label="Control de los agentes" hidden></button>
+    <button class="bal" id="bal" aria-label="Tu dinero"><span class="bal__txt"><span class="bal__val" id="bal-val">0,00 $</span><span class="bal__chg" id="bal-chg"></span></span></button>
+    <button class="avatar avatar--tree avatar--btn" id="avatar" aria-label="Menú" aria-haspopup="menu" aria-expanded="false"><img src="brand/tree-white.svg" alt=""></button>
+  </div>
+</header>
+<div class="menu" id="menu" role="menu" hidden>
+  <button data-go="add" role="menuitem">Añadir dinero</button><button data-go="out" role="menuitem">Retirar</button><button data-go="moves" role="menuitem">Movimientos</button><button data-go="wallet" role="menuitem">Tu wallet</button><button data-go="usage" role="menuitem">Uso</button><button data-go="adv" role="menuitem">Ajustes avanzados</button><hr><button data-go="help" role="menuitem">Ayuda</button>
+</div>
+
+<!-- Band: offline / low balance (one at a time) -->
+<div class="band" id="band" hidden></div>
+
+<nav class="mtabs" id="mtabs" role="tablist" aria-label="Vista"><button role="tab" data-t="feed" aria-selected="true">Agentes</button><button role="tab" data-t="data" aria-selected="false">Gráfico</button></nav>
+
+<main class="split" id="split" data-tab="feed">
+  <section class="pane pane--feed" aria-label="Agentes">
+    <div class="status" id="status"></div>
+    <div class="away" id="away" hidden></div>
+    <div class="feed" id="feed"></div>
+    <div class="empty" id="empty">
+      <img src="brand/tree-white.svg" alt="">
+      <h2>Empieza en 2 minutos</h2>
+      <ol class="how">
+        <li><b>1</b><span>Un gran trader avisa de una moneda y el Agente de compra compra una parte pequeña.</span></li>
+        <li><b>2</b><span>Los Agentes de venta la vigilan y venden cuando hay ganancia.</span></li>
+        <li><b>3</b><span>Tú eliges el riesgo y puedes Pausar o Vender todo cuando quieras.</span></li>
+      </ol>
+      <button class="btn btn--primary btn--lg" id="activate">Configurar Profito</button>
+    </div>
+  </section>
+  <section class="pane pane--data" aria-label="Dinero">
+    <button class="stats" id="stats"></button>
+    <div class="pchart" id="chart"></div>
+    <div class="ghost" id="ghost"><svg viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 140 L60 132 L110 138 L170 110 L230 118 L290 84 L340 92 L400 60" fill="none" stroke="#2a2945" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span>Tu dinero aparecerá aquí</span></div>
+    <div class="lists">
+      <div class="tabs" id="tabs" role="tablist"><button role="tab" data-t="closed" aria-selected="true">Cerradas<i id="n-closed">0</i></button><button role="tab" data-t="open" aria-selected="false">Abiertas<i id="n-open">0</i></button></div>
+      <div class="list" id="list"></div>
+    </div>
+  </section>
+</main>
+
+<!-- ControlBar: Pausar / Vender todo (fixed; bottom of the agents pane on desktop, full width on mobile) -->
+<div class="controls" id="controls" hidden></div>
+<footer class="note"><span>La IA puede equivocarse a veces. <b id="modetxt">Modo papel: dinero simulado.</b></span><span class="note__r"><span>v0.1.0</span><a href="https://github.com/OWNER/profito" target="_blank" rel="noopener">Código abierto · GitHub</a></span></footer>
+<!-- UpdateToast -->
+<div class="update" id="update" role="status" hidden><div><b>Actualización disponible</b><small>v0.9.3 · mejor detección de estafas</small></div><button class="btn btn--secondary btn--sm" id="update-later">Luego</button><button class="btn btn--primary btn--sm" id="update-go">Reiniciar y actualizar</button></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="chart.js"></script><script src="data.js"></script><script src="engine.js"></script><script src="core.js"></script><script src="views.js"></script><script src="sheets.js"></script><script src="sheets-setup.js"></script><script src="sheets-app.js"></script><script src="sheets-money.js"></script><script src="sheets-m3.js"></script><script src="app.js"></script>
+</body></html>

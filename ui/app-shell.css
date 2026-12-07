@@ -1,0 +1,79 @@
+/* v4.0 · app-shell.css — desktop window chrome (Tauri), update toast, footer, phone-remote band, and the new sheet parts of the free self-hosted app. Tokens only. */
+body[data-chrome]{--chrome-h:36px}
+body[data-remote]{--chrome-h:0px}
+
+/* ───────── Titlebar: draggable (data-tauri-drag-region); Mac traffic lights on the left ───────── */
+.titlebar{position:fixed;inset:0 0 auto 0;height:var(--chrome-h);z-index:50;display:flex;align-items:center;justify-content:space-between;padding:0 var(--s-3) 0 var(--s-4);background:var(--c-bg);border-bottom:var(--hairline);-webkit-app-region:drag;user-select:none}
+body[data-remote] .titlebar{display:none}
+.lights{display:flex;gap:8px;width:84px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#3a3a3a}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar__t{position:absolute;left:50%;transform:translateX(-50%);font-size:var(--fs-xs);font-weight:500;color:var(--c-text-3);pointer-events:none}
+.phone{-webkit-app-region:no-drag;display:inline-flex;align-items:center;gap:8px;height:24px;padding:0 var(--s-3);border-radius:var(--r-full);background:var(--c-surface-2);font-size:var(--fs-xs);font-weight:500;color:var(--c-text-2);transition:background var(--t-fast),color var(--t-fast)}
+.phone:hover{background:var(--c-surface-3);color:var(--c-text)}
+.phone i{width:6px;height:6px;border-radius:50%;background:var(--c-text-3)}
+.phone[data-s="on"] i{background:var(--up)}
+
+/* ───────── Footer: AI note left; version + GitHub right ───────── */
+.note__r{display:flex;align-items:center;gap:var(--s-4)}
+.note__r a{color:var(--c-text-3);text-decoration:underline;text-underline-offset:3px}.note__r a:hover{color:var(--c-text-2)}
+
+/* ───────── UpdateToast ───────── */
+.update{position:fixed;right:var(--s-4);bottom:calc(var(--note-h) + var(--s-4));z-index:110;display:flex;align-items:center;gap:var(--s-3);padding:var(--s-3) var(--s-3) var(--s-3) var(--s-5);border-radius:var(--r-xl);background:var(--c-surface-2);box-shadow:var(--shadow-pop);animation:upin var(--t-slow) var(--ease)}
+.update[hidden]{display:none}
+.update div{display:flex;flex-direction:column;margin-right:var(--s-3)}.update b{font-size:var(--fs-sm);font-weight:600}.update small{font-size:var(--fs-xs);color:var(--c-text-3)}
+@keyframes upin{from{opacity:0;transform:translateY(8px)}}
+
+/* ───────── Band: phone remote ───────── */
+.band[data-k="remote"]{background:rgba(96,198,106,.12);color:#b6e6bb;border-color:rgba(96,198,106,.32)}.band[data-k="remote"]::before{background:var(--up)}
+.band em{font-style:normal;color:var(--c-text-3);flex:none}
+
+/* ───────── Setup + app sheets ───────── */
+.hero-logo{width:56px;height:56px}.hero-logo--sm{width:36px;height:36px}
+.big--hero{padding:var(--s-8) 0 var(--s-6);gap:var(--s-4)}.big--hero h3{font-size:var(--fs-2xl)}
+.big--tight{padding:var(--s-2) 0}.big--tight h3{font-size:var(--fs-lg);line-height:1.3;max-width:260px}
+.words{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s-2)}
+.words li{display:flex;align-items:baseline;gap:var(--s-2);padding:var(--s-3) var(--s-3);border-radius:var(--r-md);background:var(--c-surface-2);font-size:var(--fs-md)}
+.words i{font-style:normal;font-size:var(--fs-2xs);color:var(--c-text-3);min-width:14px;font-variant-numeric:tabular-nums}.words b{font-weight:500}
+.words.is-hidden b{filter:blur(7px);user-select:none}
+.ask{display:flex;flex-direction:column;gap:var(--s-2)}.ask>span{font-size:var(--fs-sm);color:var(--c-text-2)}
+.fchip--coin{display:inline-flex;align-items:center;gap:var(--s-2)}
+.coin--xs{width:18px;height:18px;border-radius:50%}
+.price{display:flex;flex-direction:column;align-items:center;gap:2px;padding:var(--s-4) 0 var(--s-2)}.price b{font-size:var(--fs-3xl);font-weight:600;letter-spacing:var(--tr-tight);line-height:1.1}.price small{font-size:var(--fs-sm);color:var(--c-text-3)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:var(--s-2)}
+.input--area{height:112px;padding:var(--s-3) var(--s-4);resize:none;line-height:1.5}
+.cfg{display:flex;gap:var(--s-2);flex-wrap:wrap;justify-content:center}
+.cfg__i{display:inline-flex;align-items:center;gap:var(--s-2);height:34px;padding:0 var(--s-4);border-radius:var(--r-full);background:var(--c-surface-2);font-size:var(--fs-sm);color:var(--c-text-3)}
+.cfg__i i{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--c-line-strong);display:grid;place-items:center;font-style:normal;font-size:10px}
+.cfg__i[data-s="active"]{color:var(--c-text)}.cfg__i[data-s="active"] i{border-color:#fff;border-top-color:transparent;animation:spin 800ms linear infinite}
+.cfg__i[data-s="done"]{color:var(--c-text)}.cfg__i[data-s="done"] i{background:var(--up);border-color:var(--up);color:var(--on-up)}.cfg__i[data-s="done"] i::after{content:"✓";font-weight:700}
+.meter{height:8px;border-radius:var(--r-full);background:var(--c-surface-3);overflow:hidden}.meter i{display:block;height:100%;border-radius:inherit;background:#fff;transition:width var(--t-base) var(--ease)}
+.meter__t{margin-top:calc(var(--s-2) * -1)}
+.dev{display:flex;flex-wrap:wrap;align-items:center;gap:2px var(--s-2)}.dev b{font-weight:500}.dev small{flex-basis:100%;padding-left:16px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--up);flex:none}
+.pair__t{text-align:center}
+.numin{display:flex;align-items:center;gap:var(--s-2);flex:none}.numin em{font-style:normal;color:var(--c-text-3);width:14px}
+.input--s{width:84px;height:36px;padding:0 var(--s-3);text-align:right;border-radius:var(--r-sm)}
+.input--sel{width:auto;max-width:200px;text-align:left;padding-right:var(--s-5)}
+.path{word-break:break-all}
+.lrow--trader{padding-top:var(--s-3);padding-bottom:var(--s-3)}
+.trader{display:flex;align-items:center;gap:var(--s-3);text-align:left;min-width:0;flex:1}.trader>span{display:flex;flex-direction:column;min-width:0}.trader b{font-weight:500}.trader small{font-size:var(--fs-xs);color:var(--c-text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.logs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.logs li{display:grid;grid-template-columns:64px 64px 1fr;gap:var(--s-2);padding:var(--s-3) 0;border-bottom:var(--hairline);font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+.logs time{color:var(--c-text-3)}.logs b{font-weight:500}.logs span{color:var(--c-text-2)}
+
+@media (max-width:860px){
+  body[data-chrome],body[data-remote]{--chrome-h:0px}
+  .titlebar{display:none}
+  .note__r>span{display:none}
+  .update{left:var(--s-3);right:var(--s-3);bottom:calc(var(--note-h) + var(--ctl-h) + var(--s-3))}
+}
+select.input{appearance:none;-webkit-appearance:none;color:var(--c-text);background:var(--c-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a1a1a1' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 12px center;padding-right:30px}
+.input--sel{width:150px}
+textarea.input{color:var(--c-text);font:inherit;font-size:var(--fs-md)}
+
+/* ───────── Desktop shell (Tauri): macOS keeps the real traffic lights (overlay title bar), other systems use their own frame ───────── */
+html[data-shell="mac"] .lights i{visibility:hidden}
+html[data-shell="other"] body[data-chrome]{--chrome-h:0px}
+html[data-shell="other"] .titlebar{display:none}
+.cmd{margin:0;padding:var(--s-3) var(--s-4);border-radius:var(--r-md,12px);background:var(--c-surface-2);color:var(--c-text-2);font-size:var(--fs-xs);line-height:1.7;white-space:pre-wrap;user-select:all}

@@ -1,0 +1,3 @@
+lightweight-charts v4.2.3 — (c) TradingView, Inc. — Apache License 2.0 — https://github.com/tradingview/lightweight-charts
+Geist — (c) Vercel — SIL Open Font License 1.1 (see fonts/LICENSE.txt)
+All demo data, traders and memecoins are invented.

@@ -1,0 +1,2 @@
+/* Self-hosted Geist (SIL OFL) — no external font requests. */
+@font-face { font-family: "Geist"; src: url("vendor/fonts/Geist-Variable.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }

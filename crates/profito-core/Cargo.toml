@@ -1,0 +1,13 @@
+[package]
+name = "profito-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+profito-config.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+async-trait.workspace = true
+tokio.workspace = true

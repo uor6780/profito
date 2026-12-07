@@ -1,0 +1,64 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/profito-config",
+  "crates/profito-core",
+  "crates/profito-typesafe",
+  "crates/profito-solana",
+  "crates/profito-wallet",
+  "crates/profito-store",
+  "crates/profito-live",
+  "crates/profito-agents",
+  "crates/profito-api",
+  "crates/profito-server",
+  "apps/desktop",
+]
+# `cargo build` / `cargo test` at the root stay light (daemon only). The desktop shell builds with
+# `cargo build -p profito-desktop` or `cargo tauri build` (inside apps/desktop).
+default-members = [
+  "crates/profito-config",
+  "crates/profito-core",
+  "crates/profito-typesafe",
+  "crates/profito-solana",
+  "crates/profito-wallet",
+  "crates/profito-store",
+  "crates/profito-live",
+  "crates/profito-agents",
+  "crates/profito-api",
+  "crates/profito-server",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/OWNER/profito"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+thiserror = "1"
+async-trait = "0.1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "net", "signal", "fs"] }
+tracing = "0.1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+profito-config = { path = "crates/profito-config" }
+profito-core = { path = "crates/profito-core" }
+profito-typesafe = { path = "crates/profito-typesafe" }
+profito-solana = { path = "crates/profito-solana" }
+profito-agents = { path = "crates/profito-agents" }
+profito-wallet = { path = "crates/profito-wallet" }
+profito-store = { path = "crates/profito-store" }
+profito-live = { path = "crates/profito-live" }
+profito-api = { path = "crates/profito-api" }
+
+# Light builds for an 8 GB machine: no debuginfo, thin codegen units.
+[profile.dev]
+debug = 0
+incremental = true
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

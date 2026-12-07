@@ -1,0 +1,70 @@
+/* v3.0 · Agentes — design tokens. Single source for colour, type, space, shape, motion. */
+:root {
+  /* colour — pure black / white + brand yellow (primary actions only) */
+  --c-bg: #000000;
+  --c-surface: #0a0a0a;
+  --c-surface-2: #111111;
+  --c-surface-3: #171717;
+  --c-line: #1f1f1f;
+  --c-line-strong: #333333;
+  --c-text: #ffffff;
+  --c-text-2: #a1a1a1;
+  --c-text-3: #6e6e6e;
+  --c-pill: rgba(255, 255, 255, 0.08);
+  --c-overlay: rgba(0, 0, 0, 0.64);
+
+  --c-accent: #ffea00;
+  --c-accent-hover: #fff04d;
+  --c-accent-press: #e6d200;
+  --c-accent-tint: rgba(255, 234, 0, 0.12);
+  --c-on-accent: #000000;
+
+  /* data colours: green = up / gain, orange-red = down / loss. Yellow is NEVER data. */
+  --up: #60c66a;
+  --down: #ed6c40;
+  --flat: #8a8a8a;
+  --up-flash: rgba(96, 198, 106, 0.16);
+  --down-flash: rgba(237, 108, 64, 0.16);
+  --chart-bg: #06050f;
+  --chart-grid: #0f0e1c;
+  --chart-line: #14132a;
+  --up-fade: rgba(96, 198, 106, 0.38);
+  --down-fade: rgba(237, 108, 64, 0.38);
+  --on-up: #06140a;
+  --on-down: #1c0a03;
+  --warn: #ed6c40;
+
+  /* type */
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-lg: 16px;
+  --fs-xl: 20px; --fs-2xl: 28px; --fs-3xl: 40px;
+  --lh-base: 1.5;
+  --tr-tight: -0.04em; --tr-snug: -0.02em;
+
+  /* space (4px scale) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px; --s-10: 40px;
+
+  /* shape */
+  --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 24px; --r-full: 999px;
+  --hairline: 1px solid var(--c-line);
+  --hairline-strong: 1px solid var(--c-line-strong);
+
+  /* layout */
+  --top-h: 56px;
+  --demo-h: 0px;
+  --band-h: 0px;
+  --ctl-h: 0px;
+  --ctl-full: 60px;
+  --tabs-h: 48px;
+  --note-h: 28px;
+  --feed-w: 38%;
+  --sheet-w: 440px;
+
+  /* motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 120ms; --t-base: 220ms; --t-slow: 420ms;
+
+  /* elevation */
+  --shadow-sheet: -24px 0 80px rgba(0, 0, 0, 0.7);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--c-line-strong);
+}

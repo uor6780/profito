@@ -1,0 +1,128 @@
+# Who the buyer agent listens to: public Solana wallets of consistently profitable memecoin traders.
+#
+# THIS LIST IS TUNABLE. Add, remove or switch off (enabled = false) any entry, here or in
+# Ajustes avanzados > Wallets de traders. Changes are picked up without a restart.
+#
+# Rules for the shipped list:
+#  * only addresses that are already public on a leaderboard, identified by their on-chain / public handle
+#    (never a real name, never inferred identities). Open an issue to have an entry removed.
+#  * each entry says where it was found (`source`) and why it was included (`why`).
+#  * past profit does NOT promise future profit: a followed wallet can be wrong, early, or exit before you.
+#
+# Curation criterion (checked 2026-12-07 on https://kolscan.io/leaderboard, profit in SOL):
+#  profit > 0 on the 1d, 7d and 30d windows and 30d profit >= 100 SOL; the address is a normal system
+#  wallet (getAccountInfo) with on-chain activity in the last 24 h. No wallet on that board shows a
+#  verified portfolio >= 100.000 $ or a verified follower count, so the VISION threshold is applied
+#  through consistent 30-day profit instead. Follower counts are NOT verified here.
+
+[[callers]]
+id = "notdecu"
+handle = "@notdecu"
+address = "4vw54BmAogeRV3vPKWyFet5yf8DTLcREzdSzx4rw9Ud9"
+crit = "30 d: +1.599 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +20 / 7d +388 / 30d +1599 SOL (1679W/1553L in 30 d). Public handle https://x.com/notdecu."
+
+[[callers]]
+id = "trunoest"
+handle = "@trunoest"
+address = "ardinRsN1mNYVeoJWTBsWeYeXvuR9UUDGMsCDKpb6AT"
+crit = "30 d: +1.399 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +13 / 7d +97 / 30d +1399 SOL (1357W/1188L in 30 d). Public handle https://x.com/trunoest."
+
+[[callers]]
+id = "xwugi-wara"
+handle = "@xWugi_wara"
+address = "862TYSvRYoiHAK3F3WwTRYAfuGiQaGdxedN9AGvRGWo2"
+crit = "30 d: +1.247 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +62 / 7d +319 / 30d +1247 SOL (82W/2L in 30 d). Public handle https://x.com/xWugi_wara."
+
+[[callers]]
+id = "gr3gor14n"
+handle = "@gr3gor14n"
+address = "J23qr98GjGJJqKq9CBEnyRhHbmkaVxtTJNNxKu597wsA"
+crit = "30 d: +1.075 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +47 / 7d +292 / 30d +1075 SOL (74W/84L in 30 d). Public handle https://x.com/gr3gor14n."
+
+[[callers]]
+id = "kaythedoc"
+handle = "@KayTheDoc"
+address = "DYAn4XpAkN5mhiXkRB7dGq4Jadnx6XYgu8L5b3WGhbrt"
+crit = "30 d: +505 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +20 / 7d +58 / 30d +505 SOL (132W/202L in 30 d). Public handle https://x.com/KayTheDoc."
+
+[[callers]]
+id = "sh4vwty"
+handle = "@sh4vwty"
+address = "387FRwow6MKDhSwuMULhKjqeXuxoBY4BbbaSntdk9LaH"
+crit = "30 d: +417 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +14 / 7d +117 / 30d +417 SOL (1342W/1262L in 30 d). Public handle https://x.com/sh4vwty."
+
+[[callers]]
+id = "973meech"
+handle = "@973Meech"
+address = "9iaawVBEsFG35PSwd4PahwT8fYNQe9XYuRdWm872dUqY"
+crit = "30 d: +417 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +2 / 7d +32 / 30d +417 SOL (445W/748L in 30 d). Public handle https://x.com/973Meech."
+
+[[callers]]
+id = "clukzsol"
+handle = "@clukzSOL"
+address = "G6fUXjMKPJzCY1rveAE6Qm7wy5U3vZgKDJmN1VPAdiZC"
+crit = "30 d: +348 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +17 / 7d +245 / 30d +348 SOL (185W/167L in 30 d). Public handle https://x.com/clukzSOL."
+
+[[callers]]
+id = "heyitsyolotv"
+handle = "@Heyitsyolotv"
+address = "Av3xWHJ5EsoLZag6pr7LKbrGgLRTaykXomDD5kBhL9YQ"
+crit = "30 d: +276 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +41 / 7d +61 / 30d +276 SOL (794W/1014L in 30 d). Public handle https://x.com/Heyitsyolotv."
+
+[[callers]]
+id = "jijo-exe"
+handle = "@jijo_exe"
+address = "4BdKaxN8G6ka4GYtQQWk4G4dZRUTX2vQH9GcXdBREFUk"
+crit = "30 d: +236 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +7 / 7d +65 / 30d +236 SOL (139W/95L in 30 d). Public handle https://x.com/jijo_exe."
+
+[[callers]]
+id = "latuche95"
+handle = "@Latuche95"
+address = "GJA1HEbxGnqBhBifH9uQauzXSB53to5rhDrzmKxhSU65"
+crit = "30 d: +180 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +11 / 7d +34 / 30d +180 SOL (221W/292L in 30 d). Public handle https://x.com/Latuche95."
+
+[[callers]]
+id = "neodot"
+handle = "@neodot"
+address = "5o3kAZLwEzNF1kfVv8JSEqv6sSB88pZbHxF1oYTxgXzG"
+crit = "30 d: +122 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +3 / 7d +42 / 30d +122 SOL (78W/46L in 30 d). Public handle https://x.com/neodot."
+
+[[callers]]
+id = "0xleyko"
+handle = "@0xleyko"
+address = "Ab2baaggUWJMsVUtCvpRjq6iBRDk2Lxr5qzicHueHxM1"
+crit = "30 d: +113 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +13 / 7d +44 / 30d +113 SOL (198W/239L in 30 d). Public handle https://x.com/0xleyko."
+
+[[callers]]
+id = "fashrcrypto"
+handle = "@FASHRCrypto"
+address = "719sfKUjiMThumTt2u39VMGn612BZyCcwbM5Pe8SqFYz"
+crit = "30 d: +106 SOL"
+source = "https://kolscan.io/leaderboard"
+why = "kolscan.io 2026-12-07: 1d +22 / 7d +31 / 30d +106 SOL (910W/1408L in 30 d). Public handle https://x.com/FASHRCrypto."

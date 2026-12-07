@@ -1,0 +1,110 @@
+name: release
+# app/ is the repository root. Push a tag like v0.1.0 (or run it by hand) to build every installer.
+#
+# Secrets used, by NAME only (create them under Settings > Secrets and variables > Actions):
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD   updater signature (required: without them no updates)
+#   Optional Apple signing + notarization (off unless the repository VARIABLE APPLE_SIGNING is "true"):
+#   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
+# The updater reads latest.json from the repository in tauri.conf.json (apps/desktop): replace OWNER/profito there.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write       # create the release and upload files
+  id-token: write       # artifact attestations (sigstore)
+  attestations: write
+
+jobs:
+  desktop:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS arm64 (.dmg), os: macos-latest,      target: aarch64-apple-darwin,  args: "--target aarch64-apple-darwin --bundles app,dmg" }
+          - { name: macOS x64 (.dmg),   os: macos-15-intel,    target: x86_64-apple-darwin,   args: "--target x86_64-apple-darwin --bundles app,dmg" }
+          - { name: Windows (.msi, .exe), os: windows-latest,  target: "",                    args: "--bundles msi,nsis" }
+          - { name: Linux (.AppImage, .deb), os: ubuntu-22.04, target: "",                    args: "--bundles appimage,deb" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux system libraries for Tauri
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+
+      # Unsigned by default (macOS: users go through "Abrir igualmente", see README). Same step for every OS.
+      - name: Build + release (unsigned)
+        if: ${{ !(runner.os == 'macOS' && vars.APPLE_SIGNING == 'true') }}
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: "Profito ${{ github.ref_name }}"
+          releaseBody: "See CHANGELOG.md. Verify your download with SHA256SUMS.txt (see SECURITY.md). Paper mode is the default."
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
+
+      # Optional: Apple Developer ID signing + notarization (99 USD/year). Only when the variable APPLE_SIGNING = true.
+      - name: Build + release (Apple signed + notarized)
+        if: ${{ runner.os == 'macOS' && vars.APPLE_SIGNING == 'true' }}
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: "Profito ${{ github.ref_name }}"
+          releaseBody: "See CHANGELOG.md. Verify your download with SHA256SUMS.txt (see SECURITY.md). Paper mode is the default."
+          releaseDraft: true
+          includeUpdaterJson: true
+          args: ${{ matrix.args }}
+
+  # Android (.apk) is left for milestone M5: it needs the Android SDK/NDK, a keystore (ANDROID_KEYSTORE_* secrets)
+  # and the remote-client mode of the UI. The job will be added here (`tauri android build --apk`).
+
+  checksums:
+    name: SHA-256 checksums + build attestations
+    needs: desktop
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download the release files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir release-files
+          gh release download "${{ github.ref_name }}" --repo "${{ github.repository }}" --dir release-files
+          cd release-files
+          rm -f SHA256SUMS.txt
+          sha256sum * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
+          cat SHA256SUMS.txt
+      - name: Attest the files (GitHub artifact attestations)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "release-files/*"
+      - name: Upload SHA256SUMS.txt to the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" release-files/SHA256SUMS.txt --repo "${{ github.repository }}" --clobber

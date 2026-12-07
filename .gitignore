@@ -1,0 +1,26 @@
+# build
+target/
+dist-newstyle/
+apps/desktop/gen/
+node_modules/
+# secrets and personal data: never commit
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+secrets/
+.profito-secrets/
+wallet.enc
+typesafe.enc
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+# local files
+*.log
+.DS_Store
+.idea/
+.vscode/

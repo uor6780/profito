@@ -1,0 +1,27 @@
+[package]
+name = "profito-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Profito desktop app: Tauri 2 shell around the in-process daemon"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+profito-server = { path = "../../crates/profito-server" }
+profito-api.workspace = true
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-updater = "2"
+tokio.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+anyhow = "1"
+
+[[bin]]
+name = "profito-desktop"
+path = "src/main.rs"

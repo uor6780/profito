@@ -1,0 +1,106 @@
+# Profito settings. Paper mode (simulated money) is the default; real money is switched on only from the app (Ajustes avanzados).
+# Every key is optional; the values below are the defaults. Validate by starting `profito`.
+
+[paper]
+starting_cash_usd = 1000.0   # simulated starting money
+fee_bps = 100.0              # swap fee per trade, in basis points (100 = 1 %)
+slippage_bps = 150.0         # base slippage per trade; bigger orders in thin pools add more
+stale_exit_penalty_pct = 0.20  # paper: a coin that vanished is marked at its last price minus this
+impact_factor = 1.0          # extra slippage = impact_factor * order size / pool liquidity
+
+[risk]
+level = "medio"              # suave = 10 % of your total per buy · medio = 20 % · fuerte = 30 %
+# max_coins = 4              # default by level: suave 5 · medio 4 · fuerte 3
+# daily_stop_pct = 0.10      # default by level: 5 % · 10 % · 15 %. Buys stop for the day below this.
+take_profit_pct = 0.12       # sell when the price is 12 % above the entry price
+# stop_loss_pct = 0.07       # default by level: 5 % · 7 % · 10 % below the entry price
+trailing_arm_pct = 0.06      # after +6 %, a trailing stop...
+trailing_pct = 0.04          # ...sells if the price falls 4 % from its peak
+stale_exit_mins = 3           # sell (paper: mark down) a coin whose price stopped refreshing / vanished from the data source
+max_hold_secs = 900          # sell a coin that went nowhere after 15 minutes
+min_liquidity_usd = 15000.0  # never buy a pool thinner than this
+min_age_secs = 0             # never buy a coin whose pool is younger than this (0 = off)
+
+[rug]                        # rug-pull heuristic: sell at once if...
+drop_pct = 0.25              # ...the price falls 25 % from its recent high...
+window_secs = 45             # ...within 45 seconds
+liquidity_drop_pct = 0.40    # ...or the pool loses 40 % of its liquidity
+
+[agents]
+second_manager_threshold_usd = 250.0   # a 2nd manager appears when open volume passes this
+watch_row_ms = 6000                    # at most one "watching" row per coin every 6 s
+advisor = "auto"                       # auto = Typesafe if a key is saved in the app (or TYPESAFE_API_KEY is set), else the fixed rule · rules · typesafe
+
+[market]
+source = "dexscreener"       # dexscreener (free, no key; falls back to simulated if unreachable) · simulated (offline)
+poll_ms = 1500               # price refresh for open coins
+
+[callouts]
+source = "wallets"           # wallets = REAL: on-chain tracking of the traders in callers.toml (default) · replay = simulated callers on real coins (demo / offline)
+callers_file = "callers.toml"   # the curated, editable list of public wallets (also edited from the app)
+min_buy_usd = 300.0          # a wallet buy counts as a callout only if it spent at least this much
+max_token_age_hours = 24.0   # ...and only on fresh coins (pool younger than this; 0 = any age)
+# poll_secs = 15             # seconds between looks at the same wallet. Default 15 on the free public RPC, 4 with your own RPC
+dedupe_hours = 6.0           # the same wallet buying the same coin again within this time is not a new callout
+min_interval_secs = 11.0     # (replay only) pace of the simulated callouts
+max_interval_secs = 17.0
+# replay_file = "replay.jsonl"   # optional script: {"after_secs":5,"mint":"<mint>","caller":"kofi-mensah"}
+
+[antirug]                    # free on-chain checks made BEFORE every buy (RPC getAccountInfo + getTokenLargestAccounts)
+enabled = true
+require_no_mint_authority = true     # refuse a coin whose creator can still print more supply
+require_no_freeze_authority = true   # refuse a coin whose creator can freeze your tokens
+max_top_holder_pct = 0.25    # refuse if one real wallet holds more than 25 % (pools / program accounts are excluded)
+max_top10_pct = 0.60         # ...or the 10 biggest real wallets together hold more than 60 %
+block_risky_extensions = true        # refuse Token-2022 coins with permanent delegate, transfer hook, etc.
+fail_open = false            # checks impossible (RPC down): false = do not buy · true = buy anyway
+
+[diversity]                  # anti-herding: every install differs a little (random per-install seed stored in the database)
+enabled = true
+subset_pct = 0.7             # follow ~70 % of the enabled traders, a different subset on every install
+min_callers = 5              # ...but never fewer than this
+entry_delay_max_secs = 4.0   # random wait 0..4 s before buying
+size_jitter_pct = 0.15       # each buy is 85..100 % of the planned size (never above your risk level)
+
+[usage]
+# monthly_cap_usd = 5.0               # at the cap the AI pauses and the fixed rule decides. The app's "Uso" sheet can set it too (it wins)
+# rpc_usd_per_million_calls = 0.0     # your paid RPC price, to turn the call counter into dollars (0 = count only)
+
+[typesafe]                   # the API key is NEVER stored here: paste it in the app (keychain) or export TYPESAFE_API_KEY=...
+base_url = "https://api.typesafe.ai"
+model = "jev-latest"
+api_key_env = "TYPESAFE_API_KEY"
+timeout_secs = 8
+max_rug_prob = 0.35          # skip the buy if the AI puts the scam chance above this
+min_momentum = 0.5           # ...or its momentum score (0..1) is below this
+
+[server]
+host = "127.0.0.1"           # loopback only
+port = 8787
+
+# ───────── M2: real money (all optional; live mode itself is NEVER enabled here, only in the app) ─────────
+[solana]
+# rpc_url = "https://api.mainnet-beta.solana.com"   # public RPC is rate-limited; use your own. Can also be changed in the app.
+# ws_url = "wss://..."         # optional WebSocket for instant wallet tracking (derived from a Helius rpc_url)
+# jupiter_url = "https://lite-api.jup.ag/swap/v1"
+
+[live]
+# buy_slippage_bps = 300       # max slippage per swap, basis points (hard ceiling 2500)
+# sell_slippage_bps = 500
+# exit_slippage_bps = 1500     # panic exits (rug / stale)
+# max_price_impact_pct = 0.08  # refuse a swap that moves the price more than this
+# max_sol_per_tx = 0.1         # hard cap on SOL leaving the wallet in one transaction (fees, rent)
+# min_sol_reserve = 0.01       # SOL always kept for fees
+# max_usd_per_buy = 500.0      # absolute cap per buy, whatever the risk level says
+# priority_level = "high"      # Jupiter priority-fee level: min | low | medium | high | veryHigh
+# priority_fee_max_lamports = 200000
+# confirm_timeout_secs = 60
+# sell_retries = 3
+# extra_allowed_programs = []  # extra program ids the signing guard accepts
+
+[wallet]
+# storage = "auto"             # auto | keychain | file  (file = encrypted wallet.enc, needs a passphrase)
+# passphrase_env = "PROFITO_WALLET_PASSPHRASE"
+
+[storage]
+# data_dir = "~/Library/Application Support/Profito"   # SQLite database + wallet.enc. Default: the OS data folder

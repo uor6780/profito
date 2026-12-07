@@ -1,0 +1,138 @@
+/* v3.3 · views.js — the page's view components: PlanPill, BalanceChip, Band, StatusHeader, FeedRow, TradeRow, PositionRow, StatsStrip, AwayCard, ControlBar, EquityChart.
+ * Each function = one Leptos component; they only read PF.E / PF.S and write their own DOM. */
+(() => {
+const PF = window.PF; if (!PF) return;
+const { A, NB, $, $$, E, S, delta, chip, coinImg, avatarImg, ts } = PF, V = PF.V; const mode0 = PF.mode;
+
+/* ───────── PlanPill ───────── */
+V.pill = () => {
+  const p = $("#pill"); p.hidden = !S.running; let s = "on", long, short;
+  if (E.paused) { s = "off"; long = "En pausa"; short = "En pausa"; }
+  else { long = `Activo · ${E.RISK[E.risk].name}`; short = "Activo"; }
+  p.dataset.s = s; p.innerHTML = `<span class="long">${long}</span><span class="short">${short}</span>`;
+};
+
+/* ───────── BalanceChip: Total = efectivo + monedas ───────── */
+V.balance = () => {
+  const eq = E.base.length ? E.equity() : 0, ref = E.base.length ? E.equityAgo(86400) : 0, d = eq - ref, p = ref ? d / ref : 0;
+  $("#bal-val").textContent = A.usd(eq);
+  $("#bal-chg").innerHTML = E.base.length ? `${delta(d, A.pct(p, 2))}<i>24 h</i>` : "";
+};
+
+/* ───────── Band: offline / saldo bajo (one at a time) ───────── */
+V.band = () => {
+  const b = $("#band"); let h = "", k = "";
+  const rem = document.body.hasAttribute("data-remote");
+  if (mode0 === "remote") { h = `<span>Conectado a tu ordenador</span><em>MacBook de casa</em>`; k = "remote"; }
+  else if (mode0 === "remote-off") { h = `<span>No encuentro tu ordenador. Ábrelo y conecta a la misma red.</span>`; k = "warn"; }
+  else if (E.disconnected) { h = `<span>${E.everConnected ? "Sin conexión con Profito. Reintentando…" : "Conectando con Profito…"}</span>`; k = "warn"; }
+  else if (E.offline) h = `<span>Sin precios de mercado: no compraremos hasta que vuelvan. Las ventas siguen.</span>`;
+  b.hidden = !h; b.innerHTML = h; b.dataset.k = k; document.body.toggleAttribute("data-band", !!h);
+};
+
+/* ───────── StatusHeader: AgentTile ×(2|3) ───────── */
+V.status = () => {
+  const on = E.running, st = $("#status");
+  const tile = (k, txt, o = "") => `<div class="agent" id="ag-${k}" ${o}><div class="agent__top">${chip(k, true)}<span class="agent__live"></span></div><div class="agent__txt">${txt}</div></div>`;
+  const mgr = (m) => { const n = E.coinsOf(m); return n ? `Mirando <b>${n}</b> ${n === 1 ? "moneda" : "monedas"}<span class="lg"> · ${A.usd(E.valueOf(m), 0)}</span>` : "Sin monedas ahora"; };
+  const buyer = () => !on ? ["Inactivo", "data-off"] : E.offline ? ["Sin conexión", "data-off data-warn"] : E.cancelled ? ["Ha dejado de comprar", "data-off"] : E.paused ? ["En pausa", "data-off"] : ["<b>Esperando</b><span class=\"lg\"> avisos</span>", ""];
+  const want = ["ag-buyer", "ag-m1", ...(E.m2 ? ["ag-m2"] : [])].join(), have = $$(".agent", st).map((e) => e.id).join();
+  const [bt, bo] = buyer();
+  if (have === want) {
+    const q = (id, txt, o) => { const el = $(`#${id}`); $(".agent__txt", el).innerHTML = txt; el.toggleAttribute("data-off", /data-off/.test(o)); el.toggleAttribute("data-warn", /data-warn/.test(o)); };
+    q("ag-buyer", bt, bo); q("ag-m1", on ? mgr(1) : "Inactivo", on ? "" : "data-off"); if (E.m2) q("ag-m2", mgr(2), ""); return;
+  }
+  st.innerHTML = tile("buyer", bt, bo) + tile("m1", on ? mgr(1) : "Inactivo", on ? "" : "data-off") + (E.m2 ? tile("m2", mgr(2)) : "");
+};
+V.flight = (coin, to, from) => {                    /* a coin visibly travels buyer → seller (or seller 1 → 2) */
+  const a = $(`#ag-${from ? "m" + from : "buyer"}`), b = $(`#ag-m${to}`); if (!a || !b || a.offsetParent === null) return;
+  const r1 = a.getBoundingClientRect(), r2 = b.getBoundingClientRect(), el = document.createElement("img");
+  el.className = "fly"; el.src = coin.logo; el.alt = ""; document.body.append(el);
+  const x1 = r1.left + r1.width / 2 - 15, y1 = r1.top + r1.height / 2 - 15, x2 = r2.left + r2.width / 2 - 15, y2 = r2.top + r2.height / 2 - 15;
+  el.animate([{ transform: `translate(${x1}px,${y1}px) scale(.6)`, opacity: 0 }, { transform: `translate(${x1}px,${y1}px) scale(1.15)`, opacity: 1, offset: .15 }, { transform: `translate(${x2}px,${y2}px) scale(1)`, opacity: 1, offset: .85 }, { transform: `translate(${x2}px,${y2}px) scale(.5)`, opacity: 0 }], { duration: 850, easing: "cubic-bezier(.22,1,.36,1)" }).onfinish = () => { el.remove(); b.classList.add("is-hit"); setTimeout(() => b.classList.remove("is-hit"), 500); };
+};
+
+/* ───────── FeedRow: title + one-line reason ───────── */
+V.feedRow = (r) => {
+  const c = r.coin, k = r.kind; let l1 = "", right = "", s = "";
+  if (k === "buy") { l1 = `<span>Compra <b>${c.t}</b></span>`; right = `<span>${A.usd(r.amount, 0)}</span>`; }
+  else if (k === "handoff") l1 = `<span>Pasa <b>${c.t}</b> al Agente de venta ${r.to}</span>`;
+  else if (k === "take") l1 = `<span>Recibe <b>${c.t}</b></span>`;
+  else if (k === "transfer") l1 = `<span>Recibe <b>${c.t}</b> del Agente de venta ${r.from}</span>`;
+  else if (k === "watch") { l1 = `<span>Mirando <b>${c.t}</b></span>`; right = `<span>${A.usd(r.amount, 0)}</span>`; s = delta(r.pnl, A.pct(r.pnl)) + " · "; }
+  else if (k === "rug") { l1 = `<span><b style="color:var(--down)">Posible estafa</b> · vende <b>${c.t}</b></span>`; right = delta(r.amount, A.susd(r.amount, 0)); }
+  else if (k === "sell") { l1 = `<span>Vende <b>${c.t}</b> ${delta(r.pnl, A.pct(r.pnl))}</span>`; right = delta(r.amount, A.susd(r.amount, 0)); }
+  else if (k === "info") l1 = `<span><b>${r.title || (r.agent === "m2" ? "Nuevo agente de venta" : "En marcha")}</b></span>`;
+  const logo = c ? `<span class="frow__logo">${coinImg(c)}${k === "buy" ? avatarImg(r.trader) : ""}</span>` : `<span class="frow__logo"><img src="brand/tree-white.svg" alt=""></span>`;
+  const sd = k === "sell" || k === "rug" ? A.dir(r.amount) : "";
+  return `<article class="frow${r.live ? " is-new" : ""}" data-id="${r.id}" data-kind="${k}" data-s="${sd}">${logo}<div class="frow__main"><div class="frow__l1">${chip(r.agent)}${l1}</div><div class="frow__sub">${s}${r.sub || ""}</div></div><div class="frow__r">${right || "<span></span>"}${ts(r.ts)}</div></article>`;
+};
+V.pushFeed = (r, live) => {
+  const f = $("#feed"), el = document.createElement("div"); el.innerHTML = V.feedRow(r); const node = el.firstElementChild;
+  f.prepend(node); if (live && f.scrollTop > 4) f.scrollTop += node.offsetHeight;
+  while (f.children.length > 80) f.lastElementChild.remove();
+};
+
+/* ───────── TradeRow (cerradas) · PositionRow (abiertas, con Vender) ───────── */
+V.tradeRow = (t, isNew) => `<article class="trow${isNew ? " is-new" : ""}" data-closed="${t.id}" data-s="${A.dir(t.usd)}"><div class="trow__id">${coinImg(t.coin, "coin--sm")}<div><b>${t.coin.t}</b>${chip("m" + t.mgr)}</div></div>
+  <span class="trow__mc" title="Valor de mercado">${A.mc(t.mc0)}<em>→</em>${A.mc(t.mc1)}</span>
+  <span class="trow__res">${delta(t.usd, A.susd(t.usd))}<small>${delta(t.pct, A.pct(t.pct))}</small></span>${ts(t.closedAt)}</article>`;
+const posMc = (p) => `${A.usd(p.cost, 0)}<em>→</em>${A.usd(E.val(p), 0)}`, posRes = (p) => `${delta(E.val(p) - p.cost, A.susd(E.val(p) - p.cost))}<small>${delta(p.pnl, A.pct(p.pnl))}</small>`;
+V.posRow = (p) => `<article class="trow trow--open" data-pid="${p.id}" data-s="${A.dir(p.pnl)}"><div class="trow__id">${coinImg(p.coin, "coin--sm")}<div><b>${p.coin.t}</b>${chip(p.mgr ? "m" + p.mgr : "buyer")}</div></div>
+  <span class="trow__mc">${posMc(p)}</span><span class="trow__res">${posRes(p)}</span><button class="btn btn--sell btn--sm" data-sell="${p.id}">Vender</button></article>`;
+V.lists = () => {
+  const ln = $("#list");
+  if (S.tab === "closed") ln.innerHTML = E.closed.slice(0, 60).map((t) => V.tradeRow(t)).join("") || `<p class="none">Aún no hay operaciones cerradas</p>`;
+  else {
+    const ids = E.positions.map((p) => p.id).join(), have = $$(".trow--open", ln).map((e) => e.dataset.pid).join();
+    if (ids !== have || !E.positions.length) ln.innerHTML = E.positions.map(V.posRow).join("") || `<p class="none">Sin monedas abiertas</p>`;
+    else E.positions.forEach((p) => { const el = $(`[data-pid="${p.id}"]`, ln); el.dataset.s = A.dir(p.pnl); $(".trow__mc", el).innerHTML = posMc(p); $(".trow__res", el).innerHTML = posRes(p); });
+  }
+  $("#n-closed").textContent = E.closed.length; $("#n-open").textContent = E.positions.length;
+};
+V.prependTrade = (t) => {
+  $("#n-closed").textContent = E.closed.length; $("#n-open").textContent = E.positions.length;
+  if (S.tab !== "closed") return; const ln = $("#list"), d = document.createElement("div"); d.innerHTML = V.tradeRow(t, true); ln.querySelector(".none")?.remove(); const nr = d.firstElementChild; ln.prepend(nr); nr.addEventListener("animationend", () => nr.classList.remove("is-new"), { once: true });
+  if (ln.scrollTop > 4) ln.scrollTop += ln.firstElementChild.offsetHeight; while (ln.children.length > 60) ln.lastElementChild.remove();
+};
+
+/* ───────── StatsStrip: 30 days, net after market costs ───────── */
+V.statsData = () => {
+  const c = E.closed.filter((t) => t.closedAt > Date.now() - 30 * PF.DAY), n = c.length; if (n < 10) return { n };
+  const wins = c.filter((t) => t.usd > 0).length, net = c.reduce((s, t) => s + t.usd, 0), best = c.reduce((a, t) => (t.usd > a.usd ? t : a)), worst = c.reduce((a, t) => (t.usd < a.usd ? t : a));
+  return { n, wins, losses: n - wins, rate: wins / n, net, best, worst, rugs: c.filter((t) => t.rug).length, avg: c.reduce((s, t) => s + t.cost, 0) / n };
+};
+V.stats = () => {
+  const d = V.statsData(), b = $("#stats");
+  b.innerHTML = d.rate === undefined ? `<span>Aún sin datos<i class="sep"> · </i>${d.n} de 10 operaciones</span>`
+    : `<span class="dim">30 d</span><span><b>${Math.round(d.rate * 100)} %</b> acertadas<i class="sep"> · </i>${delta(d.net, A.susd(d.net))} neto<i class="sep"> · </i>peor ${A.pct(d.worst.pct, 0)}</span>`;
+};
+
+/* ───────── AwayCard ───────── */
+V.away = () => {
+  const a = $("#away"); a.hidden = !S.away; if (!S.away) return;
+  a.innerHTML = `<span class="away__t">Mientras no estabas · 8 h</span><span class="away__v">${A.susd(4.2)}<small>6 compras · 5 ventas</small></span><span class="away__w">1 posible estafa · vendida a tiempo</span><button class="btn btn--secondary btn--sm" id="away-see">Ver</button><button class="away__x" id="away-x" aria-label="Cerrar">×</button>`;
+};
+
+/* ───────── ControlBar: Pausar · Vender todo ───────── */
+V.controls = () => {
+  const c = $("#controls"); c.hidden = !S.running; document.body.toggleAttribute("data-ctl", S.running); if (!S.running) return;
+  const none = !E.positions.length;
+  const left = E.paused ? `<button class="btn btn--primary" data-act="resume">Reanudar</button>` : `<button class="btn btn--secondary" data-act="pause">Pausar</button>`;
+  c.innerHTML = left + `<button class="btn btn--sell" data-act="sellall" ${none ? "disabled" : ""}>${none ? "Nada que vender" : "Vender todo"}</button>`;
+};
+
+/* ───────── EquityChart ───────── */
+V.mountChart = () => {
+  if (S.chart) return; $("#chart").hidden = false; $("#ghost").hidden = true;
+  S.chart = PFChart.mount($("#chart"), { title: "Total", tf: E.tf, tfs: [["1H", "1H"], ["1D", "1D"], ["1W", "1W"], ["1M", "1M"]], minMove: 0.01,
+    fmt: (v) => A.num(v, 2), fmtVol: (v) => `${A.num(v, 0)}${NB}$`, onTf: (k) => { E.tf = k; V.loadChart(); } });
+  V.loadChart();
+};
+V.loadChart = () => { if (!S.chart) return; const { candles, vol } = E.series(E.tf); S.chart.set({ candles, vol, markers: E.markers, base: candles[0].open }); };
+
+/* ───────── PhoneChip (titlebar): paired device state ───────── */
+V.phone = () => { const b = $("#phone"); if (!b) return; b.dataset.s = S.phone ? "on" : "off"; $(".phone__t", b).textContent = S.phone ? "Móvil conectado" : "Conectar móvil"; };
+
+V.all = () => { V.pill(); V.balance(); V.band(); V.phone(); V.status(); V.controls(); V.stats(); V.lists(); };
+})();
