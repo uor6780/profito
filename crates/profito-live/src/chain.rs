@@ -14,9 +14,9 @@ pub enum TxFail {
 impl std::fmt::Display for TxFail {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            TxFail::Expired => write!(f, "La transacción caducó sin confirmarse (no se gastó nada)"),
-            TxFail::Rejected(e) => write!(f, "La red rechazó la transacción: {e}"),
-            TxFail::Net(e) => write!(f, "Sin conexión con Solana: {e}"),
+            TxFail::Expired => write!(f, "The transaction expired without confirming (nothing was spent)"),
+            TxFail::Rejected(e) => write!(f, "The network rejected the transaction: {e}"),
+            TxFail::Net(e) => write!(f, "No connection to Solana: {e}"),
         }
     }
 }

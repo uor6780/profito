@@ -36,12 +36,12 @@ ssh -L 8787:127.0.0.1:8787 you@your-server        # leave it open
 # then open http://127.0.0.1:8787 in your browser
 ```
 
-Create the wallet there (Menu > Tu wallet), **typing the same passphrase** you put in `secrets/wallet_passphrase.txt`. From then on it unlocks by itself.
-Real money is still opt-in (Ajustes avanzados > Activar dinero real, typed confirmation).
+Create the wallet there (Menu > Your wallet), **typing the same passphrase** you put in `secrets/wallet_passphrase.txt`. From then on it unlocks by itself.
+Real money is still opt-in (Advanced settings > Turn on real money, typed confirmation).
 
 ### Phone remote from a server
 
-The phone cannot use an SSH tunnel, so the server's phone listener (port 8788) needs a safe way in: see [REMOTO.md](REMOTO.md)
+The phone cannot use an SSH tunnel, so the server's phone listener (port 8788) needs a safe way in: see [REMOTE.md](REMOTE.md)
 (Tailscale or Cloudflare Tunnel on **your** free account). Then:
 
 ```sh
@@ -50,7 +50,7 @@ docker compose up -d
 docker exec profito /app/profito pair          # prints a QR + link, valid for 2 minutes, single use
 ```
 
-Scan it with the phone's camera. Revoke phones from the page (Conectar móvil), over the tunnel.
+Scan it with the phone's camera. Revoke phones from the page (Connect phone), over the tunnel.
 
 ### Update, back up, stop
 

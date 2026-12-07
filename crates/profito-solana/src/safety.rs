@@ -39,11 +39,11 @@ pub struct Holders {
 /// From the `value` of a jsonParsed `getAccountInfo` on the mint.
 pub fn parse_mint(v: &Value) -> Result<MintFacts, String> {
     if v.is_null() {
-        return Err("La moneda no existe en la cadena".into());
+        return Err("The coin does not exist on-chain".into());
     }
     let info = &v["data"]["parsed"]["info"];
     if v["data"]["parsed"]["type"].as_str() != Some("mint") || !info.is_object() {
-        return Err("No es una moneda válida".into());
+        return Err("Not a valid coin".into());
     }
     let auth = |k: &str| info[k].as_str().map(String::from);
     let mut risky = vec![];
@@ -64,7 +64,7 @@ pub fn parse_mint(v: &Value) -> Result<MintFacts, String> {
         token_program: v["owner"].as_str().unwrap_or("").to_string(),
         mint_authority: auth("mintAuthority"),
         freeze_authority: auth("freezeAuthority"),
-        supply: info["supply"].as_str().and_then(|s| s.parse().ok()).ok_or("sin dato de suministro")?,
+        supply: info["supply"].as_str().and_then(|s| s.parse().ok()).ok_or("no supply data")?,
         risky_extensions: risky,
     })
 }
@@ -95,20 +95,20 @@ fn pct(x: f64) -> String {
 /// The decision. `holders` may be `None` only when the checks that need it are off.
 pub fn evaluate(f: &MintFacts, h: Option<&Holders>, c: &AntiRugCfg) -> Result<(), String> {
     if c.require_no_mint_authority && f.mint_authority.is_some() {
-        return Err("El creador aún puede emitir más monedas (autoridad de emisión activa)".into());
+        return Err("The creator can still print more coins (mint authority is active)".into());
     }
     if c.require_no_freeze_authority && f.freeze_authority.is_some() {
-        return Err("El creador puede congelar tus monedas (autoridad de congelación activa)".into());
+        return Err("The creator can freeze your coins (freeze authority is active)".into());
     }
     if c.block_risky_extensions && !f.risky_extensions.is_empty() {
-        return Err(format!("Extensiones de riesgo en la moneda ({})", f.risky_extensions.join(", ")));
+        return Err(format!("Risky token extensions ({})", f.risky_extensions.join(", ")));
     }
     if let Some(h) = h {
         if h.top1 > c.max_top_holder_pct {
-            return Err(format!("Un solo wallet tiene el {} % de las monedas", pct(h.top1)));
+            return Err(format!("One single wallet holds {} % of the coins", pct(h.top1)));
         }
         if h.top10 > c.max_top10_pct {
-            return Err(format!("Los 10 mayores wallets tienen el {} %", pct(h.top10)));
+            return Err(format!("The 10 biggest wallets hold {} %", pct(h.top10)));
         }
     }
     Ok(())
@@ -181,7 +181,7 @@ impl TokenSafety for RpcTokenSafety {
             Ok((f, h)) => evaluate(&f, h.as_ref(), c),
             Err(e) if e.starts_with("rpc: ") => {
                 tracing::warn!("anti-rug check for a coin failed: {e}");
-                if c.fail_open { Ok(()) } else { Err("No pude comprobar el contrato de la moneda (red): no compro por seguridad".into()) }
+                if c.fail_open { Ok(()) } else { Err("Could not check the coin contract (network): not buying, to be safe".into()) }
             }
             Err(e) => Err(e),
         }
@@ -203,9 +203,9 @@ mod tests {
         let clean = parse_mint(&mint_json(Value::Null, Value::Null, json!([]))).unwrap();
         assert!(evaluate(&clean, None, &c).is_ok());
         let minty = parse_mint(&mint_json(json!("Creator1"), Value::Null, json!([]))).unwrap();
-        assert!(evaluate(&minty, None, &c).unwrap_err().contains("emitir"));
+        assert!(evaluate(&minty, None, &c).unwrap_err().contains("print"));
         let freezy = parse_mint(&mint_json(Value::Null, json!("Creator1"), json!([]))).unwrap();
-        assert!(evaluate(&freezy, None, &c).unwrap_err().contains("congelar"));
+        assert!(evaluate(&freezy, None, &c).unwrap_err().contains("freeze"));
         // the user can relax a rule
         let lax = AntiRugCfg { require_no_freeze_authority: false, ..c.clone() };
         assert!(evaluate(&freezy, None, &lax).is_ok());
@@ -238,7 +238,7 @@ mod tests {
         let whale = Holders { top1: 0.4, top10: 0.5 };
         assert!(evaluate(&f, Some(&whale), &c).unwrap_err().contains("40 %"));
         let cartel = Holders { top1: 0.1, top10: 0.8 };
-        assert!(evaluate(&f, Some(&cartel), &c).unwrap_err().contains("10 mayores"));
+        assert!(evaluate(&f, Some(&cartel), &c).unwrap_err().contains("10 biggest"));
         // without the pool exclusion the same coin would look 70 % concentrated
         let naive = holder_shares(&largest, &owner_of, &|_| false, 1000);
         assert!(naive.top1 > 0.6);
@@ -291,7 +291,7 @@ mod tests {
         assert_eq!(s.check(&off, "WHATEVER").await, Ok(()));
         // node unreachable: fail closed by default, open if the user says so
         let dead = RpcTokenSafety::new(Arc::new(|| Rpc::new("http://127.0.0.1:1").unwrap().with_retry_base(Duration::from_millis(5))));
-        assert!(dead.check(&cfg, "MINT2").await.unwrap_err().contains("no compro"));
+        assert!(dead.check(&cfg, "MINT2").await.unwrap_err().contains("not buying"));
         let mut open = Config::default();
         open.antirug.fail_open = true;
         assert_eq!(dead.check(&open, "MINT3").await, Ok(()));

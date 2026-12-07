@@ -43,7 +43,12 @@ pub struct RiskRow {
     pub name: String,
     pub pct: f64,
     pub coins: u32,
+    /// Daily stop (fraction of the day's start).
     pub stop: f64,
+    /// Per-coin stop loss (fraction below the entry price).
+    pub loss: f64,
+    /// Take profit (fraction above the entry price; the same for every level).
+    pub tp: f64,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -242,7 +247,7 @@ impl Hub {
         let s = self.lock();
         let risk_table = RiskLevel::ALL
             .into_iter()
-            .map(|l| (l.key().to_string(), RiskRow { name: l.name().into(), pct: l.pct(), coins: s.cfg.max_coins(l), stop: s.cfg.daily_stop(l) }))
+            .map(|l| (l.key().to_string(), RiskRow { name: l.name().into(), pct: s.cfg.buy_pct(l), coins: s.cfg.max_coins(l), stop: s.cfg.daily_stop(l), loss: s.cfg.stop_loss(l), tp: s.cfg.risk.take_profit_pct }))
             .collect();
         Snapshot {
             meta: s.meta.clone(),
@@ -291,14 +296,14 @@ impl Hub {
         s.feed(row, &tx)
     }
 
-    /// While the agents are paused every callout would add a "no compra" row; keep a single "En pausa" note instead.
+    /// While the agents are paused every callout would add a "no compra" row; keep a single "Paused" note instead.
     pub fn push_paused_note(&self) {
         let mut s = self.lock();
-        if s.feed.front().is_some_and(|r| r.kind == "info" && r.title.as_deref() == Some("En pausa")) {
+        if s.feed.front().is_some_and(|r| r.kind == "info" && r.title.as_deref() == Some("Paused")) {
             return;
         }
         let tx = self.tx.clone();
-        s.feed(info_row("buyer", "En pausa", "No compro nada nuevo hasta que reanudes. Las monedas abiertas siguen vigiladas"), &tx);
+        s.feed(info_row("buyer", "Paused", "I will not buy anything new until you resume. Open coins are still watched"), &tx);
     }
 
     pub fn flight(&self, coin: &Coin, to: u8, from: Option<u8>) {
@@ -310,7 +315,7 @@ impl Hub {
         let s = self.lock();
         let max_coins = s.cfg.max_coins(s.level);
         risk::check_buy(&BuyCheck {
-            level: s.level,
+            pct: s.cfg.buy_pct(s.level),
             max_coins,
             open_positions: s.positions.len(),
             holds_coin: s.positions.iter().any(|p| p.coin.mint == mint),
@@ -361,7 +366,7 @@ impl Hub {
         s.vol_pending += usd;
         s.positions.push(p.clone());
         let tx = self.tx.clone();
-        s.marker(&q.coin, "buy", "#fff", format!("Compra {} · {} $", q.coin.symbol, usd.round()), &tx);
+        s.marker(&q.coin, "buy", "#fff", format!("Buy {} · ${}", q.coin.symbol, usd.round()), &tx);
         let _ = tx.send(Event::Status { status: s.status() });
         p
     }
@@ -495,7 +500,7 @@ impl Hub {
         s.closed.truncate(MAX_CLOSED);
         let tx = self.tx.clone();
         let ring = if usd >= 0.0 { "var(--up)" } else { "var(--down)" };
-        s.marker(&p.coin, "sell", ring, format!("Venta {} · {:+.1} %", p.coin.symbol, pct * 100.0), &tx);
+        s.marker(&p.coin, "sell", ring, format!("Sell {} · {:+.1} %", p.coin.symbol, pct * 100.0), &tx);
         let agent = if p.mgr == 0 { "buyer".to_string() } else { format!("m{}", p.mgr) };
         let kind = if reason.is_rug() { "rug" } else { "sell" };
         s.feed(FeedRow { agent, kind: kind.into(), coin: Some(p.coin.clone()), amount: Some(usd), pnl: Some(pct), sub: text.into(), ..Default::default() }, &tx);
@@ -617,15 +622,15 @@ impl Hub {
             s.day_start_eq = eq;
             if s.day_stopped {
                 s.day_stopped = false;
-                s.feed(info_row("buyer", "Nuevo día", "Se acabó el freno diario: el agente de compra vuelve a comprar"), &tx);
+                s.feed(info_row("buyer", "New day", "The daily stop is over: the buyer agent buys again"), &tx);
                 let _ = tx.send(Event::Status { status: s.status() });
             }
         }
         let stop = s.cfg.daily_stop(s.level);
         if !s.day_stopped && risk::daily_stop_hit(eq, s.day_start_eq, stop) {
             s.day_stopped = true;
-            let sub = format!("Hoy el total cae más de un {} %: sin compras hasta mañana. Las ventas siguen.", (stop * 100.0).round());
-            s.feed(info_row("buyer", "Freno diario", sub), &tx);
+            let sub = format!("Today your total is down more than {} %: no buying until tomorrow. Selling continues.", (stop * 100.0).round());
+            s.feed(info_row("buyer", "Daily stop", sub), &tx);
             let _ = tx.send(Event::Status { status: s.status() });
         }
         let minute = (now / 60_000 * 60) as i64;
@@ -705,7 +710,7 @@ mod tests {
         h.push_paused_note();
         h.push_paused_note();
         h.push_paused_note();
-        let n = h.snapshot().feed.iter().filter(|r| r.title.as_deref() == Some("En pausa")).count();
+        let n = h.snapshot().feed.iter().filter(|r| r.title.as_deref() == Some("Paused")).count();
         assert_eq!(n, 1);
     }
 

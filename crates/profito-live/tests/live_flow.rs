@@ -225,7 +225,7 @@ async fn buys_are_blocked_without_sol_without_usdc_and_with_a_locked_wallet() {
     let e = env(Scenario::Good, SOL_OK, USDC_1000, 0).await;
     e.svc.wallet.lock();
     let r = e.broker.buy(&buy_order(&e, 50.0)).await;
-    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("bloqueada")), "{r:?}");
+    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("locked")), "{r:?}");
     assert!(e.chain.lock().unwrap().sent.is_empty());
 }
 
@@ -233,7 +233,7 @@ async fn buys_are_blocked_without_sol_without_usdc_and_with_a_locked_wallet() {
 async fn a_swap_that_also_moves_our_tokens_is_refused_before_anything_is_sent() {
     let e = env(Scenario::EvilTx, SOL_OK, USDC_1000, 0).await;
     let r = e.broker.buy(&buy_order(&e, 50.0)).await;
-    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("seguridad")), "{r:?}");
+    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("safety")), "{r:?}");
     let c = e.chain.lock().unwrap();
     assert!(c.sent.is_empty(), "nothing may be sent");
 }
@@ -242,7 +242,7 @@ async fn a_swap_that_also_moves_our_tokens_is_refused_before_anything_is_sent() 
 async fn a_route_that_pays_somewhere_else_is_caught_by_the_simulation() {
     let e = env(Scenario::EvilRoute, SOL_OK, USDC_1000, 0).await;
     let r = e.broker.buy(&buy_order(&e, 50.0)).await;
-    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("mínimo")), "{r:?}");
+    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("minimum")), "{r:?}");
     assert!(e.chain.lock().unwrap().sent.is_empty());
 }
 
@@ -250,7 +250,7 @@ async fn a_route_that_pays_somewhere_else_is_caught_by_the_simulation() {
 async fn a_high_price_impact_stops_the_buy_before_the_swap_is_even_built() {
     let e = env(Scenario::HighImpact, SOL_OK, USDC_1000, 0).await;
     let r = e.broker.buy(&buy_order(&e, 50.0)).await;
-    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("Impacto")), "{r:?}");
+    assert!(matches!(&r, Err(BrokerError::Blocked(m)) if m.contains("impact")), "{r:?}");
     assert_eq!(e.chain.lock().unwrap().swaps, 0);
 }
 
@@ -258,7 +258,7 @@ async fn a_high_price_impact_stops_the_buy_before_the_swap_is_even_built() {
 async fn a_transaction_rejected_on_chain_is_a_clean_failure() {
     let e = env(Scenario::Rejected, SOL_OK, USDC_1000, 0).await;
     let r = e.broker.buy(&buy_order(&e, 50.0)).await;
-    assert!(matches!(&r, Err(BrokerError::Failed(m)) if m.contains("rechaz")), "{r:?}");
+    assert!(matches!(&r, Err(BrokerError::Failed(m)) if m.contains("rejected")), "{r:?}");
     assert_eq!(e.chain.lock().unwrap().usdc, USDC_1000, "balances untouched");
 }
 
@@ -267,7 +267,7 @@ async fn a_transaction_that_never_lands_expires_instead_of_hanging() {
     let e = env(Scenario::NeverLands, SOL_OK, USDC_1000, 0).await;
     let t = std::time::Instant::now();
     let r = e.broker.buy(&buy_order(&e, 50.0)).await;
-    assert!(matches!(&r, Err(BrokerError::Failed(m)) if m.contains("caducó")), "{r:?}");
+    assert!(matches!(&r, Err(BrokerError::Failed(m)) if m.contains("expired")), "{r:?}");
     assert!(t.elapsed() < std::time::Duration::from_secs(8));
 }
 
@@ -309,13 +309,13 @@ async fn withdrawals_need_a_preview_a_valid_destination_and_a_single_use_token()
     let svc = &e.svc;
     let dest = b58(&profito_wallet::Wallet::throwaway().pubkey());
     // refusals
-    assert!(svc.prepare_withdraw(Asset::Usdc, "not an address", Some(5.0)).await.unwrap_err().contains("no es válida"));
-    assert!(svc.prepare_withdraw(Asset::Usdc, &e.me, Some(5.0)).await.unwrap_err().contains("propia"));
-    assert!(svc.prepare_withdraw(Asset::Usdc, USDC_MINT, Some(5.0)).await.unwrap_err().contains("programa o de una moneda"));
-    assert!(svc.prepare_withdraw(Asset::Usdc, &acct(&e.me, USDC_MINT), Some(5.0)).await.unwrap_err().contains("no parece una wallet"));
-    assert!(svc.prepare_withdraw(Asset::Usdc, &dest, Some(5_000.0)).await.unwrap_err().contains("Solo tienes"));
-    assert!(svc.prepare_withdraw(Asset::Sol, &dest, Some(100.0)).await.unwrap_err().contains("hasta"));
-    assert!(svc.prepare_withdraw(Asset::Sol, &dest, Some(0.0001)).await.unwrap_err().contains("0,001"));
+    assert!(svc.prepare_withdraw(Asset::Usdc, "not an address", Some(5.0)).await.unwrap_err().contains("not valid"));
+    assert!(svc.prepare_withdraw(Asset::Usdc, &e.me, Some(5.0)).await.unwrap_err().contains("your own wallet"));
+    assert!(svc.prepare_withdraw(Asset::Usdc, USDC_MINT, Some(5.0)).await.unwrap_err().contains("program or a coin"));
+    assert!(svc.prepare_withdraw(Asset::Usdc, &acct(&e.me, USDC_MINT), Some(5.0)).await.unwrap_err().contains("does not look like a normal wallet"));
+    assert!(svc.prepare_withdraw(Asset::Usdc, &dest, Some(5_000.0)).await.unwrap_err().contains("only have"));
+    assert!(svc.prepare_withdraw(Asset::Sol, &dest, Some(100.0)).await.unwrap_err().contains("at most"));
+    assert!(svc.prepare_withdraw(Asset::Sol, &dest, Some(0.0001)).await.unwrap_err().contains("0.001"));
     assert!(e.chain.lock().unwrap().sent.is_empty(), "nothing is sent before the confirmation");
     // the real thing: USDC to a brand-new wallet
     let pv = svc.prepare_withdraw(Asset::Usdc, &dest, Some(25.5)).await.unwrap();
@@ -334,7 +334,7 @@ async fn withdrawals_need_a_preview_a_valid_destination_and_a_single_use_token()
         assert_eq!(b58(m.account(ix, 2).unwrap()), acct(&dest, USDC_MINT));
     }
     // the token cannot be replayed
-    assert!(svc.confirm_withdraw(&pv.token).await.unwrap_err().contains("caducó"));
+    assert!(svc.confirm_withdraw(&pv.token).await.unwrap_err().contains("expired"));
     // and it is in the history
     let mv = svc.store.movements("live", 10).unwrap();
     assert_eq!((mv[0].status.as_str(), mv[0].amount), ("ok", -25.5));

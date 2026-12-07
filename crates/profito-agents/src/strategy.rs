@@ -64,7 +64,7 @@ impl Strategy for BuyerStrategy {
     async fn on_callout(&mut self, ctx: &Ctx, c: &Callout, quote: &Quote) -> Vec<Order> {
         let max_coins = ctx.cfg.max_coins(ctx.level);
         let usd = match risk::check_buy(&BuyCheck {
-            level: ctx.level,
+            pct: ctx.cfg.buy_pct(ctx.level),
             max_coins,
             open_positions: ctx.open_positions,
             holds_coin: ctx.holds.contains(&c.coin.mint),

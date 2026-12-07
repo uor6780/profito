@@ -20,7 +20,7 @@ Options: `--headless` (servers: encrypted-file wallet, no browser), `--bind <ip>
 
 ### Optional: the AI decision (Typesafe)
 
-Paste your key in the app: Ajustes avanzados > Typesafe (create it at https://console.typesafe.ai/keys). It goes to
+Paste your key in the app: Advanced settings > Typesafe (create it at https://console.typesafe.ai/keys). It goes to
 the **OS keychain** (or the encrypted `typesafe.enc` file with `PROFITO_WALLET_PASSPHRASE`), is **write-only** (the
 app never shows it again) and never touches `profito.toml` or the logs. `export TYPESAFE_API_KEY=...` also works.
 The same sheet has the model selector (list from `GET /v1/models`).
@@ -33,9 +33,9 @@ fixed rule decides until next month.
 ## Real money (M2)
 
 **Live mode is OFF by default and can only be turned on from the app**, never from a config file:
-Menu > Ajustes avanzados > "Activar dinero real...". You need a wallet first (Welcome sheet, or menu > Tu wallet),
+Menu > Advanced settings > "Turn on real money...". You need a wallet first (Welcome sheet, or menu > Your wallet),
 then a confirmation sheet titled "Dinero real - la IA puede equivocarse" where you type `DINERO REAL`. The daemon then
-restarts the agents in live mode (Ajustes avanzados > "Volver a papel" goes back; sell open coins first).
+restarts the agents in live mode (Advanced settings > "Back to paper" goes back; sell open coins first).
 `profito --paper` ignores a saved live mode.
 
 How it works in live mode:
@@ -45,7 +45,7 @@ How it works in live mode:
 - Everything is signed **locally**. Jupiter (`api.jup.ag/swap/v1`, free, no key needed; no platform fee is ever requested) only quotes and builds the transaction;
   Profito never trusts it blindly (see "Safety limits").
 - Balances and confirmation come from the Solana RPC (`solana.rpc_url`, default the public mainnet RPC, which is
-  rate-limited: use your own for serious use; change it in Ajustes avanzados or `profito.toml`).
+  rate-limited: use your own for serious use; change it in Advanced settings or `profito.toml`).
 - Your transactions are in Movimientos (with a Solscan link) and in the SQLite history.
 
 ### Safety limits (enforced in code, before anything is signed)
@@ -89,7 +89,7 @@ as a positive callout. The buy is read from the parsed transaction (SOL/token ba
 
 - **Free public RPC (default):** wallets are polled round-robin with `getSignaturesForAddress` + `getTransaction`, paced
   (`callouts.poll_secs`, 15 s by default) with exponential backoff on 429s. It works, but expect seconds to a minute of delay.
-- **Your own RPC / WebSocket** (Ajustes avanzados > RPC y WebSocket, or `solana.rpc_url` / `solana.ws_url`; a Helius `https://` URL
+- **Your own RPC / WebSocket** (Advanced settings > Solana connection, or `solana.rpc_url` / `solana.ws_url`; a Helius `https://` URL
   derives its `wss://`): `logsSubscribe` on each wallet makes detection near instant, and polling goes to 4 s as backup.
 - **gmgn feed: skipped.** gmgn.ai answers 403 behind Cloudflare bot protection, and bypassing that is out of scope. The
   source is on-chain tracking plus the curated list below.
@@ -101,7 +101,7 @@ as a positive callout. The buy is read from the parsed transaction (SOL/token ba
 windows, 30d profit >= 100 SOL, a normal system wallet with activity in the last 24 h. Each entry has `address`, `handle` (their public X handle,
 never an inferred real name), `source`, `why` (the numbers). **Honest limits:** no wallet on that board shows a verified $100k portfolio or follower
 count, so the VISION threshold is applied through consistent 30-day profit; the figures are the site's, not audited; past profit is not a promise.
-Edit it in Ajustes avanzados > Wallets de traders (add, edit, switch off, remove; saved to `callers.toml`) or by hand: both hot-reload.
+Edit it in Advanced settings > Traders you follow (add, edit, switch off, remove; saved to `callers.toml`) or by hand: both hot-reload.
 Open an issue to have an entry removed. Birdeye and Solscan leaderboards need API keys, so they are not used.
 
 ### Herding and diversity
@@ -121,7 +121,7 @@ skipped (`fail_open = false`). These checks reduce, not remove, scam risk.
 
 Edits to `profito.toml` and `callers.toml` (by hand or from the app) apply within ~1 s with no restart: strategy, rug thresholds, anti-rug, diversity,
 callouts thresholds, the caller list, advisor/model, usage cap, RPC/WS. **Needs a restart:** `server.port`, `market.source`, wallet/data storage,
-`callouts.source`, and the `[live]` limits (real-money limits are deliberately not editable from the app). Ajustes avanzados > "Abrir carpeta de configuración" opens the folder.
+`callouts.source`, and the `[live]` limits (real-money limits are deliberately not editable from the app). Advanced settings > "Open folder" opens the folder.
 
 ## What it includes
 
@@ -162,7 +162,7 @@ M3 adds `GET|POST /api/callers` (toggle / upsert / remove), `GET|POST /api/strat
 - Live mode is single-wallet, USDC-denominated, Jupiter only; one chain operation at a time.
 - Card / Apple Pay: "Comprar" opens an external on-ramp in your browser (link in `profito.toml` > `[funding]`); Profito integrates no payment widget and takes no fee.
 - Keychain access is untested on Linux/Windows in CI; use the encrypted file store if the keychain fails.
-- The phone remote is LAN HTTP unless you put a tunnel in front: see the threat model in [SECURITY.md](../SECURITY.md). Away from home needs Tailscale or Cloudflare Tunnel (docs/REMOTO.md); direct p2p with iroh is not built.
+- The phone remote is LAN HTTP unless you put a tunnel in front: see the threat model in [SECURITY.md](../SECURITY.md). Away from home needs Tailscale or Cloudflare Tunnel (docs/REMOTE.md); direct p2p with iroh is not built.
 - The Android app is a remote control only (no local agents: Android stops background apps). It is compiled only in CI.
 
 ## Tests
@@ -183,7 +183,7 @@ UI bundles Geist (SIL OFL 1.1) and TradingView lightweight-charts (Apache-2.0); 
 ## Desktop app and first-run setup (M4)
 
 - The desktop app (`apps/desktop`) runs the same daemon in-process and shows the same UI in a native window. Closing the window keeps it
-  in the tray (Abrir / Pausar-Reanudar / Salir). Settings (`profito.toml`, `callers.toml`) are copied on first run to the OS config folder
+  in the tray (Abrir / Pausar-Reanudar / Quit). Settings (`profito.toml`, `callers.toml`) are copied on first run to the OS config folder
   (macOS: `~/Library/Application Support/fun.profito.app/`); data (trades, wallet) stays in the OS data folder as before.
 - The page never gets Tauri IPC. Update notices, "open at login" and external links go through the daemon's loopback API:
   `GET /api/app`, `POST /api/app/update`, `POST /api/app/autostart`, `POST /api/open_url` (https only, short host allow-list).
@@ -196,7 +196,7 @@ UI bundles Geist (SIL OFL 1.1) and TradingView lightweight-charts (Apache-2.0); 
 
 - **Headless:** see [VPS.md](VPS.md). Environment: `PROFITO_BIND`, `PROFITO_PORT`, `PROFITO_DATA_DIR`, `PROFITO_DEFAULTS_DIR`, `PROFITO_REMOTE`, `PROFITO_PUBLIC_URL`,
   `PROFITO_WALLET_PASSPHRASE_FILE`, `PROFITO_WALLET_PASSPHRASE`. Subcommands: `profito pair`, `profito healthcheck`.
-- **Two listeners:** the desktop one (`server.port`, loopback, everything) and the phone one (`[remote] port`, default 8788, opened only while "Conectar móvil" is on).
+- **Two listeners:** the desktop one (`server.port`, loopback, everything) and the phone one (`[remote] port`, default 8788, opened only while "Connect phone" is on).
   The phone router is separate code (`profito-api/src/remote.rs`): static UI with the PWA manifest, `POST /r/pair`, and the signed allow-list below.
 - **Desktop endpoints (loopback, `X-Profito`):** `GET /api/remote` (state, devices), `POST /api/remote/enable` (`{"enabled":bool}`), `POST /api/remote/pair` (new QR: `url`, `qr`, `expiresInSecs`),
   `POST /api/remote/cancel_pair`, `POST /api/remote/revoke` (`{"id"}`). The switch and the paired devices are stored in the database (`remote.enabled`, `remote.devices`: only `SHA-256(device key)`).

@@ -35,7 +35,7 @@ pub async fn sync_once(svc: &Services, hub: &Hub) -> Result<(), String> {
     hub.sync_cash(now);
     let delta = now - prev;
     if !fresh && delta.abs() >= MOVEMENT_THRESHOLD_USD {
-        let (title, sub) = if delta > 0.0 { ("Depósito", "USDC recibidos en tu wallet") } else { ("Salida", "USDC que salieron de tu wallet") };
+        let (title, sub) = if delta > 0.0 { ("Deposit", "USDC received in your wallet") } else { ("Outgoing", "USDC that left your wallet") };
         let _ = svc.store.add_movement("live", &Movement { id: 0, ts: now_ms(), kind: if delta > 0.0 { "dep" } else { "wd" }.into(), title: title.into(), sub: sub.into(), amount: delta, fee: 0.0, status: "ok".into(), sig: None });
         hub.adjust_baseline(delta);
     }

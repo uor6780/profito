@@ -9,11 +9,11 @@
 <p align="center"><b>A free, open-source, passive memecoin bot that runs on your own computer, with your own wallet.</b></p>
 
 <p align="center">
-  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para macOS" src="https://img.shields.io/badge/Descargar-macOS-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para Windows" src="https://img.shields.io/badge/Descargar-Windows-000000?style=for-the-badge&logo=windows&logoColor=white"></a>
-  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para Linux" src="https://img.shields.io/badge/Descargar-Linux-000000?style=for-the-badge&logo=linux&logoColor=white"></a>
-  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para Android" src="https://img.shields.io/badge/Descargar-Android-000000?style=for-the-badge&logo=android&logoColor=white"></a>
-  <a href="docs/VPS.md"><img alt="Docker" src="https://img.shields.io/badge/Descargar-Docker-000000?style=for-the-badge&logo=docker&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/Download-macOS-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows-000000?style=for-the-badge&logo=windows&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Download for Linux" src="https://img.shields.io/badge/Download-Linux-000000?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Download for Android" src="https://img.shields.io/badge/Download-Android-000000?style=for-the-badge&logo=android&logoColor=white"></a>
+  <a href="docs/VPS.md"><img alt="Docker" src="https://img.shields.io/badge/Download-Docker-000000?style=for-the-badge&logo=docker&logoColor=white"></a>
 </p>
 
 <p align="center"><img src="docs/screenshot.png" alt="Profito: the agents' live actions on the left, your total money and every won or lost trade on the right" width="900"></p>
@@ -29,8 +29,10 @@
 2. **Buyer** (always one): follows on-chain buys of big public trader wallets and buys right away when one is positive.
 3. **Managers** (one, then a second when more coins are open): watch every coin you hold and sell on their own at a good profit, at a stop, or when it smells like a rug pull.
 4. **Your machine, your keys.** The wallet is created locally (12 words, OS keychain). No Profito server, no account, no fees: you pay only the third-party fees of your trades and, optionally, your own AI usage (see "What it costs").
-5. **Your phone is a remote.** "Conectar móvil" shows a QR; the phone (iPhone or Android, no app store) can Pausar, Vender todo and change the risk. Money, live mode and the recovery phrase stay on the computer. No Profito server in between ([docs/REMOTO.md](docs/REMOTO.md)).
+5. **Your phone is a remote.** "Connect phone" shows a QR; the phone (iPhone or Android, no app store) can Pause, Sell all and change the risk. Money, live mode and the recovery phrase stay on the computer. No Profito server in between ([docs/REMOTE.md](docs/REMOTE.md)).
 6. **Setup is one sheet flow:** wallet, optional AI key (Typesafe), data (free public RPC + DexScreener by default, Helius optional), add money (send USDC or open an external on-ramp), and the agents start.
+7. **You choose the risk.** Quick picks (Mild 10 % / Medium 20 % / Strong 30 % of your total money per buy) or **Custom**: any share from 1 % to 100 %, plus optional limits for max coins, daily stop, stop loss and take profit (Control, or `[risk]` in `profito.toml`; saved with hot reload). Hard limits (cash you have, `live.max_usd_per_buy`, the daily stop) always stay on.
+8. **English first, your language second.** The app starts in English whatever your system language is. Pick another one in Advanced settings > Language (Spanish is included). A language is one JSON file in `ui/i18n/`: copy `en.json`, translate the values, and run `node scripts/i18n.mjs` to check it.
 
 ## What it costs
 
@@ -46,26 +48,26 @@
 
 Download the file for your system from the [latest release](https://github.com/uor6780/profito/releases/latest):
 `.dmg` (macOS, Apple silicon and Intel), `.msi` / `.exe` (Windows), `.AppImage` / `.deb` (Linux), `.apk` (Android: the remote control only, no
-agents inside). **iPhone:** no app, open the QR link in Safari and "Añadir a pantalla de inicio" (a web app, free). **Server / VPS:**
+agents inside). **iPhone:** no app, open the QR link in Safari and "Add to Home Screen" (a web app, free). **Server / VPS:**
 `docker compose up -d` with the image `ghcr.io/uor6780/profito` (amd64 and arm64), see [docs/VPS.md](docs/VPS.md); you pay your own server, Profito costs nothing.
 Check downloads against `SHA256SUMS.txt`
 (see [SECURITY.md](SECURITY.md)). The app updates itself from the same release page. Closing the window keeps Profito running in the
-tray (menu: Abrir, Pausar/Reanudar, Salir); "Abrir al iniciar sesión" is in Ajustes avanzados.
+tray (menu: Open, Pause/Resume, Quit); "Open at login" is in Advanced settings.
 
-### macOS: "Abrir igualmente" (Open Anyway)
+### macOS: "Open Anyway"
 
 The macOS build is **not signed with an Apple Developer ID** (that costs 99 USD per year, and Profito has no budget and no revenue by design).
 macOS Gatekeeper therefore says Profito "cannot be opened" or "could not be verified". That warning does not mean the file is bad: it means Apple
 has not vetted the developer. Since macOS Sequoia, right-click > Open no longer works, so:
 
 1. Open the `.dmg` and drag **Profito** to **Applications**.
-2. Open Profito once. macOS blocks it: click **Listo / Done** (not "Move to Trash").
-3. Open **Ajustes del Sistema > Privacidad y seguridad** (System Settings > Privacy & Security) and scroll to **Seguridad**.
-4. Next to "Profito fue bloqueado" click **Abrir igualmente** (Open Anyway), confirm with your password or Touch ID, then **Abrir**.
+2. Open Profito once. macOS blocks it: click **Done** (not "Move to Trash").
+3. Open **System Settings > Privacy & Security**  and scroll to **Security**.
+4. Next to "Profito was blocked" click **Open Anyway**, confirm with your password or Touch ID, then **Open**.
 
 You only do this once per install. Because this app can handle money, **verify the download** first: compare the SHA-256 with `SHA256SUMS.txt`
 and run `gh attestation verify <file> --repo uor6780/profito` (details in [SECURITY.md](SECURITY.md)). Or build it yourself (below).
-Windows shows "Windows protegió su equipo" (SmartScreen): click "Más información" > "Ejecutar de todas formas".
+Windows shows "Windows protected your PC" (SmartScreen): click "More info" > "Run anyway".
 
 ## Build from source
 
@@ -78,7 +80,7 @@ cargo run -p profito-server --bin profito -- --simulated      # offline demo, fi
 
 # on a server (no browser, encrypted-file wallet, listens on 127.0.0.1 only); or `docker compose up -d`
 cargo run -p profito-server --bin profito -- --headless --passphrase-stdin
-cargo run -p profito-server --bin profito -- pair             # QR to connect a phone (see docs/REMOTO.md)
+cargo run -p profito-server --bin profito -- pair             # QR to connect a phone (see docs/REMOTE.md)
 
 # the desktop app (needs the Tauri CLI once: cargo install tauri-cli --locked)
 cd apps/desktop && cargo tauri build          # .app / .dmg, .msi, .AppImage ... in target/release/bundle

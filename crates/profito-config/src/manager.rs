@@ -27,6 +27,60 @@ impl Patch {
     }
 }
 
+/// What the user chose in the risk sheet. Fractions, like the rest of the config (0.20 = 20 %).
+/// For a quick pick only `level` matters; for Custom the other fields are the user's numbers.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RiskChoice {
+    pub level: Option<crate::RiskLevel>,
+    pub pct: Option<f64>,
+    pub max_coins: Option<u32>,
+    pub daily_stop_pct: Option<f64>,
+    pub stop_loss_pct: Option<f64>,
+    pub take_profit_pct: Option<f64>,
+}
+
+impl RiskChoice {
+    /// Friendly, range-checked errors (the config validator is the last line of defence, this gives the user a clear message).
+    pub fn validate(&self) -> Result<(), String> {
+        use crate::{CUSTOM_PCT_MAX, CUSTOM_PCT_MIN, MAX_COINS_LIMIT};
+        let frac = |name: &str, v: Option<f64>| match v {
+            Some(x) if !(x.is_finite() && x > 0.0 && x <= 1.0) => Err(format!("{name} must be between 1 % and 100 %")),
+            _ => Ok(()),
+        };
+        if let Some(p) = self.pct {
+            if !(p.is_finite() && (CUSTOM_PCT_MIN..=CUSTOM_PCT_MAX).contains(&p)) { return Err("Per buy must be between 1 % and 100 % of your total".into()); }
+        }
+        if let Some(m) = self.max_coins {
+            if m == 0 || m > MAX_COINS_LIMIT { return Err(format!("Max coins must be between 1 and {MAX_COINS_LIMIT}")); }
+        }
+        frac("Daily stop", self.daily_stop_pct)?;
+        frac("Stop loss", self.stop_loss_pct)?;
+        frac("Take profit", self.take_profit_pct)
+    }
+
+    /// The edits for `profito.toml`. A quick pick clears the custom overrides (its own defaults apply again);
+    /// Custom writes the user's numbers, and a number left out goes back to the default (so nothing stale survives).
+    pub fn patch(&self) -> Patch {
+        use crate::RiskLevel;
+        let level = self.level.unwrap_or_default();
+        let mut p = Patch::default().set("risk", "level", Val::S(level.key().into()));
+        if level == RiskLevel::Custom {
+            p = p.set("risk", "custom_pct", Val::F(self.pct.unwrap_or(crate::CUSTOM_PCT_DEFAULT)));
+            p = p.set("risk", "max_coins", self.max_coins.map_or(Val::Unset, |v| Val::I(v as i64)));
+            p = p.set("risk", "daily_stop_pct", self.daily_stop_pct.map_or(Val::Unset, Val::F));
+            p = p.set("risk", "stop_loss_pct", self.stop_loss_pct.map_or(Val::Unset, Val::F));
+        } else {
+            for k in ["max_coins", "daily_stop_pct", "stop_loss_pct"] {
+                p = p.set("risk", k, Val::Unset);
+            }
+        }
+        if let Some(tp) = self.take_profit_pct {
+            p = p.set("risk", "take_profit_pct", Val::F(tp));
+        }
+        p
+    }
+}
+
 pub struct ConfigManager {
     path: PathBuf,
     callers_path: PathBuf,
@@ -196,7 +250,7 @@ mod tests {
     fn a_bad_patch_changes_nothing() {
         let d = tmp("bad");
         std::fs::write(d.join("callers.toml"), CALLERS).unwrap();
-        std::fs::write(d.join("profito.toml"), "[risk]\nlevel='medio'\n").unwrap();
+        std::fs::write(d.join("profito.toml"), "[risk]\nlevel='medium'\n").unwrap();
         let m = ConfigManager::load(&d.join("profito.toml"), &d.join("callers.toml")).unwrap();
         let r0 = m.rev();
         assert!(m.patch(&Patch::default().set("risk", "take_profit_pct", Val::F(7.0))).is_err());

@@ -67,22 +67,22 @@ fn token_id() -> String {
 impl Services {
     /// Validates the request against the real balances and stores it for `confirm_withdraw`.
     pub async fn prepare_withdraw(&self, asset: Asset, to: &str, amount: Option<f64>) -> Result<Preview, String> {
-        let me = self.wallet.require().map_err(|_| "Desbloquea la wallet primero".to_string())?;
-        let dest = pk(to).map_err(|_| "Esa dirección no es válida. Debe ser una dirección de Solana.".to_string())?;
+        let me = self.wallet.require().map_err(|_| "Unlock the wallet first".to_string())?;
+        let dest = pk(to).map_err(|_| "That address is not valid. It must be a Solana address.".to_string())?;
         if dest == me.pubkey() {
-            return Err("Esa es la dirección de tu propia wallet.".into());
+            return Err("That is the address of your own wallet.".into());
         }
         if never_send_to().contains(&dest) {
-            return Err("Esa dirección es de un programa o de una moneda, no de una wallet: el dinero se perdería.".into());
+            return Err("That address belongs to a program or a coin, not a wallet: the money would be lost.".into());
         }
         if !is_on_curve(&dest) {
-            return Err("Esa dirección no parece una wallet normal (puede ser una cuenta de tokens o de un programa). Usa la dirección de la wallet de destino.".into());
+            return Err("That address does not look like a normal wallet (it may be a token account or a program). Use the address of the destination wallet.".into());
         }
         let rpc = self.rpc();
         let owner = rpc.account_owner(to.trim()).await.map_err(|e| e.to_string())?;
         if let Some(o) = &owner {
             if o != SYSTEM {
-                return Err("Esa dirección es una cuenta de un programa, no una wallet: el dinero podría perderse.".into());
+                return Err("That address is a program account, not a wallet: the money could be lost.".into());
             }
         }
         let bal = self.balances(true).await?;
@@ -93,20 +93,20 @@ impl Services {
                 let raw = match amount {
                     None => max,
                     Some(v) if v > 0.0 => (v * 1e9).round() as u64,
-                    _ => return Err("Indica un importe mayor que cero.".into()),
+                    _ => return Err("Enter an amount greater than zero.".into()),
                 };
                 if raw == 0 || raw > max {
-                    return Err(format!("Solo puedes enviar hasta {:.5} SOL (el resto paga la comisión de red).", max as f64 / 1e9));
+                    return Err(format!("You can send at most {:.5} SOL (the rest pays the network fee).", max as f64 / 1e9));
                 }
                 let left = bal.sol_lamports - raw - NETWORK_FEE_LAMPORTS;
                 if left != 0 && left < RENT_EXEMPT_MIN_LAMPORTS {
-                    return Err("Quedaría menos del mínimo que Solana exige en una cuenta. Envía todo el SOL o deja al menos 0,001 SOL.".into());
+                    return Err("Less than the minimum Solana requires in an account would be left. Send all the SOL or leave at least 0.001 SOL.".into());
                 }
                 if owner.is_none() && raw < RENT_EXEMPT_MIN_LAMPORTS {
-                    return Err("La dirección de destino es nueva: Solana exige enviarle al menos 0,001 SOL.".into());
+                    return Err("The destination address is new: Solana requires sending it at least 0.001 SOL.".into());
                 }
                 if left < 10_000_000 {
-                    warning = Some("Te quedará muy poco SOL: los agentes lo necesitan para pagar comisiones de red.".to_string());
+                    warning = Some("Very little SOL will be left: the agents need it to pay network fees.".to_string());
                 }
                 (raw, raw as f64 / 1e9, 0.0)
             }
@@ -114,16 +114,16 @@ impl Services {
                 let raw = match amount {
                     None => bal.usdc_raw,
                     Some(v) if v > 0.0 => usd_to_raw(v),
-                    _ => return Err("Indica un importe mayor que cero.".into()),
+                    _ => return Err("Enter an amount greater than zero.".into()),
                 };
                 if raw == 0 || raw > bal.usdc_raw {
-                    return Err(format!("Solo tienes {:.2} USDC en la wallet.", bal.usdc));
+                    return Err(format!("You only have {:.2} USDC in the wallet.", bal.usdc));
                 }
                 let dest_ata = b58(&ata_address(&dest, &pk(USDC_MINT).map_err(|e| e.to_string())?, &pk(TOKEN).map_err(|e| e.to_string())?));
                 let missing = !rpc.account_exists(&dest_ata).await.map_err(|e| e.to_string())?;
                 let need = NETWORK_FEE_LAMPORTS + if missing { ATA_RENT_LAMPORTS } else { 0 } + 100_000;
                 if bal.sol_lamports < need {
-                    return Err(format!("Falta SOL para la comisión de red: hacen falta ≈ {:.4} SOL y hay {:.4}.", need as f64 / 1e9, bal.sol));
+                    return Err(format!("Not enough SOL for the network fee: about {:.4} SOL is needed and you have {:.4}.", need as f64 / 1e9, bal.sol));
                 }
                 (raw, raw_to_usd(raw), if missing { ATA_RENT_LAMPORTS as f64 / 1e9 } else { 0.0 })
             }
@@ -147,8 +147,8 @@ impl Services {
             let mut map = self.prepared.lock().unwrap_or_else(|e| e.into_inner());
             map.remove(token).filter(|p| p.created.elapsed() < PREPARED_TTL)
         }
-        .ok_or_else(|| "Esta confirmación caducó. Vuelve a empezar.".to_string())?;
-        let me = self.wallet.require().map_err(|_| "Desbloquea la wallet primero".to_string())?;
+        .ok_or_else(|| "This confirmation expired. Start again.".to_string())?;
+        let me = self.wallet.require().map_err(|_| "Unlock the wallet first".to_string())?;
         let _g = self.tx_lock.lock().await;
         let rpc = self.rpc();
         let (blockhash, last_valid) = rpc.latest_blockhash().await.map_err(|e| e.to_string())?;
@@ -160,10 +160,10 @@ impl Services {
                 (tx, SignPolicy::withdraw(ATA_RENT_LAMPORTS + 500_000, None, vec![dst]), raw_to_usd(prep.amount_raw))
             }
         };
-        let signed = me.sign_transaction(&tx, &pol).map_err(|e| format!("Bloqueado por seguridad: {e}"))?;
+        let signed = me.sign_transaction(&tx, &pol).map_err(|e| format!("Blocked for safety: {e}"))?;
         let (title, sub, amt) = match prep.asset {
-            Asset::Sol => ("Retirada".to_string(), format!("{ui:.4} SOL a {}", short(&prep.to)), 0.0),
-            Asset::Usdc => ("Retirada".to_string(), format!("USDC a {}", short(&prep.to)), -ui),
+            Asset::Sol => ("Withdrawal".to_string(), format!("{ui:.4} SOL to {}", short(&prep.to)), 0.0),
+            Asset::Usdc => ("Withdrawal".to_string(), format!("USDC to {}", short(&prep.to)), -ui),
         };
         let mid = self.store.add_movement("live", &Movement { id: 0, ts: profito_core::now_ms(), kind: "wd".into(), title, sub, amount: amt, fee: NETWORK_FEE_LAMPORTS as f64 / 1e9, status: "pending".into(), sig: Some(signed.signature.clone()) }).ok();
         let r = send_and_confirm(&rpc, &signed.bytes, last_valid, Duration::from_secs(self.cfg.live.confirm_timeout_secs), self.poll).await;

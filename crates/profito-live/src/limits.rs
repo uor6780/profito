@@ -73,29 +73,29 @@ impl LiveLimits {
 
     pub fn check_impact(&self, impact: f64) -> Result<(), String> {
         if impact > self.cfg.max_price_impact_pct {
-            return Err(format!("Impacto de precio de {:.1} %: por encima del límite de {:.0} %", impact * 100.0, self.cfg.max_price_impact_pct * 100.0));
+            return Err(format!("Price impact of {:.1} %: above the limit of {:.0} %", impact * 100.0, self.cfg.max_price_impact_pct * 100.0));
         }
         Ok(())
     }
     pub fn check_sol_to_buy(&self, lamports: u64) -> Result<(), String> {
         if lamports < self.min_reserve_lamports() {
-            return Err(format!("Falta SOL para las comisiones de red: hay {:.4} y se necesitan al menos {:.4}", lamports as f64 / LAMPORTS_PER_SOL, self.cfg.min_sol_reserve));
+            return Err(format!("Not enough SOL for network fees: you have {:.4} and need at least {:.4}", lamports as f64 / LAMPORTS_PER_SOL, self.cfg.min_sol_reserve));
         }
         Ok(())
     }
     pub fn check_sol_to_sell(&self, lamports: u64) -> Result<(), String> {
         if lamports < MIN_SOL_TO_SELL_LAMPORTS {
-            return Err("No hay SOL suficiente para pagar la comisión de red de la venta".into());
+            return Err("Not enough SOL to pay the network fee of the sale".into());
         }
         Ok(())
     }
     /// The slippage Jupiter applied must be the one we asked for (a service must not silently widen it).
     pub fn check_quote(&self, q: &JupQuote, asked_bps: u32) -> Result<(), String> {
         if q.slippage_bps > asked_bps.min(HARD_MAX_SLIPPAGE_BPS) {
-            return Err(format!("Jupiter devolvió un deslizamiento de {} bps, más del pedido ({} bps)", q.slippage_bps, asked_bps));
+            return Err(format!("Jupiter returned slippage of {} bps, more than asked ({} bps)", q.slippage_bps, asked_bps));
         }
         if q.min_out > q.out_amount {
-            return Err("Cotización incoherente".into());
+            return Err("Inconsistent quote".into());
         }
         Ok(())
     }
@@ -115,21 +115,21 @@ impl LiveLimits {
     /// accounts, and pay at least the minimum into OUR account. This catches a swap transaction that is well formed
     /// but routes the money elsewhere.
     pub fn check_effects(&self, q: &JupQuote, before: &Before, after: &After) -> Result<(), String> {
-        let sol_after = after.sol.ok_or("La simulación no devolvió el saldo de SOL")?;
+        let sol_after = after.sol.ok_or("The simulation did not return the SOL balance")?;
         let sol_spent = before.sol.saturating_sub(sol_after);
         let sol_cap = self.max_lamports_per_tx() + self.priority_cap() + FEE_ROOM_LAMPORTS;
         if sol_spent > sol_cap {
-            return Err(format!("La operación gastaría {:.4} SOL, por encima del límite de {:.4}", sol_spent as f64 / LAMPORTS_PER_SOL, sol_cap as f64 / LAMPORTS_PER_SOL));
+            return Err(format!("The trade would spend {:.4} SOL, above the limit of {:.4}", sol_spent as f64 / LAMPORTS_PER_SOL, sol_cap as f64 / LAMPORTS_PER_SOL));
         }
         let in_after = after.token_in.unwrap_or(0);
         let spent = before.token_in.saturating_sub(in_after);
         if spent > q.in_amount {
-            return Err(format!("La operación gastaría {spent} unidades, más de las {} cotizadas", q.in_amount));
+            return Err(format!("The trade would spend {spent} units, more than the {} quoted", q.in_amount));
         }
-        let out_after = after.token_out.ok_or("La simulación no devolvió la cuenta de destino")?;
+        let out_after = after.token_out.ok_or("The simulation did not return the destination account")?;
         let got = out_after.saturating_sub(before.token_out);
         if got < q.min_out {
-            return Err(format!("Recibirías {got} unidades, menos del mínimo cotizado ({})", q.min_out));
+            return Err(format!("You would receive {got} units, less than the quoted minimum ({})", q.min_out));
         }
         Ok(())
     }
@@ -186,7 +186,7 @@ mod tests {
     fn price_impact_and_sol_reserve_checks() {
         let l = lim();
         assert!(l.check_impact(0.05).is_ok());
-        assert!(l.check_impact(0.09).unwrap_err().contains("límite"));
+        assert!(l.check_impact(0.09).unwrap_err().contains("limit"));
         assert!(l.check_sol_to_buy(20_000_000).is_ok());
         assert!(l.check_sol_to_buy(5_000_000).unwrap_err().contains("SOL"));
         assert!(l.check_sol_to_sell(600_000).is_ok());
@@ -219,9 +219,9 @@ mod tests {
         let good = After { sol: Some(997_000_000), token_in: Some(30_000_000), token_out: Some(890_000_000) };
         assert!(l.check_effects(&q, &before, &good).is_ok());
         // money goes elsewhere: nothing arrives in our account
-        assert!(l.check_effects(&q, &before, &After { token_out: Some(0), ..good }).unwrap_err().contains("mínimo"));
+        assert!(l.check_effects(&q, &before, &After { token_out: Some(0), ..good }).unwrap_err().contains("minimum"));
         // more of our tokens leave than the quote says
-        assert!(l.check_effects(&q, &before, &After { token_in: Some(10_000_000), ..good }).unwrap_err().contains("más de las"));
+        assert!(l.check_effects(&q, &before, &After { token_in: Some(10_000_000), ..good }).unwrap_err().contains("more than the"));
         // SOL drained
         assert!(l.check_effects(&q, &before, &After { sol: Some(500_000_000), ..good }).unwrap_err().contains("SOL"));
         // missing data in the simulation is a refusal, not a pass

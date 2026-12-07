@@ -53,7 +53,7 @@ const unb64u = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.le
 const rand = (n) => { const b = new Uint8Array(n); (root.crypto || globalThis.crypto).getRandomValues(b); return b; };
 const text = (s) => enc.encode(s);
 /* same cleaning as clean_text() in remote.rs */
-const cleanName = (s) => Array.from(String(s).replace(/[\u0000-\u001f\u007f-\u009f<>&"'`]/g, "").trim()).slice(0, 40).join("") || "Móvil";
+const cleanName = (s) => Array.from(String(s).replace(/[\u0000-\u001f\u007f-\u009f<>&"'`]/g, "").trim()).slice(0, 40).join("") || tr("Phone");
 
 const canonical = (method, target, ts, nonce, body) => ["PROFITO1", method, target, String(ts), nonce, hex(sha256(text(body || "")))].join("\n");
 const proof = (K, message) => { const mask = hmac(sha256(K), text(message)), out = new Uint8Array(32); for (let i = 0; i < 32; i++) out[i] = K[i] ^ mask[i]; return out; };
@@ -71,12 +71,12 @@ function deviceName() {
   const ua = (typeof navigator !== "undefined" && navigator.userAgent) || "";
   if (/iPhone/.test(ua)) return "iPhone"; if (/iPad/.test(ua)) return "iPad";
   const m = /Android[^;)]*;\s*([^;)]+?)(\sBuild|\))/.exec(ua); if (/Android/.test(ua)) return m && m[1] ? "Android " + m[1].trim() : "Android";
-  return "Móvil";
+  return tr("Phone");
 }
 const noteTime = (r) => { const t = r && r.headers && +r.headers.get("x-p-time"); if (t) skew = t - Date.now(); };
 
 async function signedFetch(method, path, body, retried) {
-  if (!creds) return new Response(JSON.stringify({ ok: false, code: "unauthorized", error: "No hay ningún ordenador conectado" }), { status: 401 });
+  if (!creds) return new Response(JSON.stringify({ ok: false, code: "unauthorized", error: tr("No computer is connected") }), { status: 401 });
   const bodyStr = body === undefined ? "" : JSON.stringify(body), ts = Date.now() + skew, nonce = hex(rand(12));
   const p = b64u(proof(unb64u(creds.k), canonical(method, path, ts, nonce, bodyStr)));
   let r;
@@ -103,11 +103,11 @@ async function pair(origin, token, name) {
   const mac = b64u(hmac(T, text(`pair1\n${name}\n${SK}`)));
   let r, d;
   try { r = await fetch(origin + "/r/pair", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, sk: SK, mac }) }); d = await r.json(); }
-  catch (e) { return { ok: false, error: "No encuentro tu ordenador. Comprueba que está encendido y en la misma red Wi-Fi." }; }
+  catch (e) { return { ok: false, error: tr("Cannot find your computer. Check that it is on and on the same Wi-Fi network.") }; }
   noteTime(r);
-  if (!r.ok) return { ok: false, error: d.error || "No se pudo conectar", code: d.code };
+  if (!r.ok) return { ok: false, error: d.error || tr("Could not connect"), code: d.code };
   const want = b64u(hmac(T, text(`ok1\n${d.deviceId}\n${d.computer}`)));
-  if (want !== d.mac) return { ok: false, error: "Ese servidor no conoce el código del QR. No se ha conectado." };
+  if (want !== d.mac) return { ok: false, error: tr("That server does not know the QR code. Not connected.") };
   creds = { base: origin, id: d.deviceId, k: b64u(K), computer: d.computer, name };
   save(creds);
   return { ok: true, computer: d.computer };
@@ -125,9 +125,9 @@ async function boot() {
 }
 /* Android app: the page is bundled, the computer's address comes from a pasted link such as http://192.168.1.5:8788/#p=TOKEN */
 async function pairFromLink(link) {
-  let u; try { u = new URL(String(link).trim()); } catch { return { ok: false, error: "Ese enlace no es válido" }; }
+  let u; try { u = new URL(String(link).trim()); } catch { return { ok: false, error: tr("That link is not valid") }; }
   const m = /[#&]p=([A-Za-z0-9_-]+)/.exec(u.hash || "");
-  if (!/^https?:$/.test(u.protocol) || !m) return { ok: false, error: "Falta el código del QR en el enlace" };
+  if (!/^https?:$/.test(u.protocol) || !m) return { ok: false, error: tr("The QR code is missing from the link") };
   return pair(u.origin, m[1]);
 }
 const forget = () => { creds = null; save(null); };

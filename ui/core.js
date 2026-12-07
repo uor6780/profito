@@ -24,7 +24,7 @@ S.moves = [];   /* M1: no real money movements; app.js adds the paper starting b
 
 /* ───────── small view helpers ───────── */
 const delta = (n, text) => `<span class="delta" data-s="${A.dir(n)}">${A.dir(n) === "flat" ? "" : '<i class="tri"></i>'}${text}</span>`;
-const nameOf = (k, full) => { const a = A.AGENTS[k]; return k === "m1" && E.m2 ? (full ? "Agente de venta 1" : "Venta 1") : full ? a.name : a.short; };
+const nameOf = (k, full) => { const a = A.AGENTS[k]; return k === "m1" && E.m2 ? (full ? tr("Seller agent 1") : tr("Sell 1")) : full ? a.name : a.short; };
 const chip = (k, full) => `<span class="chip chip--${k}">${full ? `<span class="n-long">${nameOf(k, true)}</span><span class="n-short">${nameOf(k)}</span>` : nameOf(k)}</span>`;
 const FALLBACK_LOGO = "vendor/logos/coin.svg";
 const coinImg = (c, cls = "") => `<img class="coin ${cls}" src="${c.logo}" alt="${c.t}" width="36" height="36" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${FALLBACK_LOGO}'">`;
@@ -56,7 +56,7 @@ const sheet = (() => {
   $(".sheet-backdrop", root).onclick = close; document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   function open({ title, step, body, foot, mount, back, tag: tg, onclose: oc }) {
     clear(); tag = tg || ""; onclose = oc || null;
-    box.innerHTML = `<header class="sheet__head">${back ? '<button class="sheet__back" aria-label="Atrás">‹</button>' : ""}<h2 class="sheet__title">${title}</h2><span class="sheet__step">${step || ""}</span><button class="sheet__close" aria-label="Cerrar">×</button></header><div class="sheet__body">${body}</div><footer class="sheet__foot"${foot ? "" : " hidden"}>${foot || ""}</footer>`;
+    box.innerHTML = `<header class="sheet__head">${back ? '<button class="sheet__back" aria-label="${tr("Back")}">‹</button>' : ""}<h2 class="sheet__title">${title}</h2><span class="sheet__step">${step || ""}</span><button class="sheet__close" aria-label="${tr("Close")}">×</button></header><div class="sheet__body">${body}</div><footer class="sheet__foot"${foot ? "" : " hidden"}>${foot || ""}</footer>`;
     $(".sheet__close", box).onclick = close; if (back) $(".sheet__back", box).onclick = back;
     root.dataset.open = "true"; mount && mount(box);
   }

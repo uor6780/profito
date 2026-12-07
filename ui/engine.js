@@ -11,25 +11,29 @@ const THRESH_DEFAULT = 250;
 function Engine() {
   const E = {
     cash: 0, positions: [], closed: [], markers: [], feed: [], base: [], running: false, m2: false, sub: true, cancelled: false, offline: false,
-    RISK: { suave: { name: "Suave", pct: 0.10, coins: 5, stop: 0.05 }, medio: { name: "Medio", pct: 0.20, coins: 4, stop: 0.10 }, fuerte: { name: "Fuerte", pct: 0.30, coins: 3, stop: 0.15 } },
+    /* the daemon sends the real table (snapshot.riskTable); these are only the first-paint defaults. name is an English key, shown through tr() */
+    RISK: { mild: { name: "Mild", pct: 0.10, coins: 5, stop: 0.05, loss: 0.05, tp: 0.08 }, medium: { name: "Medium", pct: 0.20, coins: 4, stop: 0.10, loss: 0.08, tp: 0.08 }, strong: { name: "Strong", pct: 0.30, coins: 3, stop: 0.15, loss: 0.12, tp: 0.08 }, custom: { name: "Custom", pct: 0.20, coins: 4, stop: 0.10, loss: 0.08, tp: 0.08 } },
     THRESH: THRESH_DEFAULT, TFS, tf: "1H", meta: {}, startCash: 0,
     connected: false, everConnected: false, disconnected: true,
     L: {}, on(ev, fn) { (E.L[ev] = E.L[ev] || []).push(fn); return () => { E.L[ev] = (E.L[ev] || []).filter((f) => f !== fn); }; },
     emit(ev, d) { (E.L[ev] || []).slice().forEach((f) => f(d)); },
   };
-  let paused = false, risk = "medio";
+  let paused = false, risk = "medium";
 
   /* ───────── commands (HTTP) ───────── */
   /* every call carries X-Profito: 1 (the daemon requires it for anything that moves money or shows secrets) */
   /* on the phone remote every call is signed with the device key instead (remote.js) */
   const remote = () => window.PFRemote && window.PFRemote.active();
   E.api = (method, path, body) => (remote() ? window.PFRemote.signedFetch(method, path, body) : fetch(path, { method, headers: { "Content-Type": "application/json", "X-Profito": "1" }, body: body === undefined ? undefined : JSON.stringify(body) }))
-    .then(async (r) => { let d = {}; try { d = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, data: d, error: r.ok ? null : (d.error || "Error " + r.status) }; })
-    .catch(() => ({ ok: false, status: 0, data: {}, error: "Sin conexión con Profito" }));
+    .then(async (r) => { let d = {}; try { d = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, data: d, error: r.ok ? null : (d.error || tr("Error {n}", { n: r.status })) }; })
+    .catch(() => ({ ok: false, status: 0, data: {}, error: tr("No connection to Profito") }));
   const post = (path, body) => E.api("POST", path, body);
   E.live = () => !!(E.meta && E.meta.mode === "live");
   Object.defineProperty(E, "paused", { get: () => paused, set: (v) => { paused = !!v; post(paused ? "/api/pause" : "/api/resume"); } });
-  Object.defineProperty(E, "risk", { get: () => risk, set: (v) => { risk = v; post("/api/risk", { level: v }); } });
+  /* a quick pick (mild / medium / strong) or Custom with its own numbers: E.setRisk({ level, pct, maxCoins, dailyStopPct, stopLossPct, takeProfitPct }) → the daemon validates and saves it in profito.toml */
+  const takeTable = (r) => { if (r.ok && r.data && r.data.riskTable) E.RISK = r.data.riskTable; return r; };
+  E.setRisk = (body) => { if (body.level) risk = body.level; return post("/api/risk", body).then(takeTable).then((r) => { E.emit("mgr"); return r; }); };
+  Object.defineProperty(E, "risk", { get: () => risk, set: (v) => { risk = v; if (v !== "custom") post("/api/risk", { level: v }).then(takeTable); } });
   /* one source of truth for what a sale paid: the booked trade the daemon sends (proceeds, cost, net in whole cents) */
   E.tradeFor = (id, ms = 2500) => new Promise((res) => { const t = E.closed.find((x) => x.id === id); if (t) return res(t);
     const off = E.on("trade", (x) => { if (x.id === id) { off(); clearTimeout(tm); res(x); } }); const tm = setTimeout(() => { off(); res(null); }, ms); });
@@ -40,7 +44,7 @@ function Engine() {
     let n = 0; const off = E.on("trade", (t) => { const p = list.find((x) => x.id === t.id); if (!p) return; n++; onStep && onStep(n, list.length, p); if (n === list.length) off(); });
     post("/api/sell_all").then((r) => { off(); onEnd && onEnd(r, list); }); return list;
   };
-  const demoOnly = () => window.PF && window.PF.toast("Modo papel: dinero simulado. Este paso es solo demostración.");
+  const demoOnly = () => window.PF && window.PF.toast(tr("Paper mode: simulated money. This step is only a demo."));
   E.deposit = demoOnly; E.withdraw = demoOnly; E.subscribe = () => {}; E.start = () => {};
   E.maxWithdraw = () => Math.floor(E.cash);
   E.canBuy = () => !paused && !E.cancelled && !E.offline && !E.disconnected;

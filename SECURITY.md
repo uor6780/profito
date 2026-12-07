@@ -28,7 +28,7 @@ There is no bug bounty and no company behind Profito: it is volunteer, best-effo
 ## Phone remote: threat model (M5)
 
 The phone remote lets an iPhone or Android phone pause, sell and change the risk of your bot, with **no Profito server in between**.
-It is **off until you switch on "Conectar móvil"**; only then does a second listener open on your network (default port 8788). It is a
+It is **off until you switch on "Connect phone"**; only then does a second listener open on your network (default port 8788). It is a
 different router from the desktop page: static UI, `POST /r/pair`, and a short allow-list of signed calls (`state`, `ws`, `pause`,
 `resume`, `sell`, `sell_all`, `risk`). Everything else (withdraw, live-mode switch, recovery phrase, wallet, settings, API keys, opening links)
 answers `403 desktop_only` even for a paired phone. This is the default and there is no switch to turn it off.
@@ -43,14 +43,14 @@ answers `403 desktop_only` even for a paired phone. This is the default and ther
   (a hash of the key), recovers `K'` from the proof and checks `SHA-256(K') = SK`. Requests more than 60 s from the computer's clock and repeated nonces
   are refused (replay protection). The WebSocket is signed in its URL the same way.
 * *Limits*: per-IP request cap, per-device cap, 3 sockets per device, a 1-minute lockout after 10 bad signatures from one address, 64 KB bodies.
-* *Revoking* a phone (Conectar móvil > Desconectar) or switching the feature off takes effect at once, including open sockets. Phones also have an
-  explicit "Desconectar este móvil". Names sent by phones are sanitised and never trusted.
+* *Revoking* a phone (Connect phone > Disconnect) or switching the feature off takes effect at once, including open sockets. Phones also have an
+  explicit "Disconnect this phone". Names sent by phones are sanitised and never trusted.
 
 **What it does NOT protect against, honestly:**
 
 1. **No confidentiality on plain HTTP.** Anyone who can capture your Wi-Fi traffic (shared, guest or compromised network) can read what the phone sees:
    balances, coin names, trades, the feed, the computer's name. They cannot send orders or pair without the code, and no key, recovery phrase or API key is ever in
-   those messages. For confidentiality use HTTPS: Tailscale (WireGuard) or a Cloudflare Tunnel ([docs/REMOTO.md](docs/REMOTO.md)).
+   those messages. For confidentiality use HTTPS: Tailscale (WireGuard) or a Cloudflare Tunnel ([docs/REMOTE.md](docs/REMOTE.md)).
 2. **No integrity of answers.** A man-in-the-middle can show the phone false data or block it. They cannot make the computer do anything (requests are signed) and
    a captured signed request can be delayed but only used once and within 60 seconds.
 3. **Whoever sees the QR in its 2 minutes can pair first** (shoulder surfing, a screen share). Pair in private; the sheet shows each connected phone so you notice.

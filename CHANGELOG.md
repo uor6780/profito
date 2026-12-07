@@ -4,6 +4,14 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), ver
 
 ## [Unreleased]
 
+## [0.2.3] - custom risk, English first
+- **Custom risk:** besides the quick picks (Mild 10 % / Medium 20 % / Strong 30 %, formerly Suave / Medio / Fuerte; the old names are still read from `profito.toml`) there is **Custom**: share of your total money per buy from 1 % to 100 % (slider + number, default 20 %), and optional overrides for max coins at once, daily stop, stop loss and take profit. A quick pick fills the Custom numbers, so you start from the pick you were on. Saved to `[risk]` (`level = "custom"`, `custom_pct`, `max_coins`, `daily_stop_pct`, `stop_loss_pct`, `take_profit_pct`) with hot reload; `POST /api/risk` validates the ranges server-side (400 with a plain message). The hard limits (never more than your cash, `live.max_usd_per_buy`, price impact, daily stop) still apply to every level. Over 50 % per buy shows a warning.
+- **English first:** every text of the app (UI, tray menu, phone remote, notifications, messages the daemon sends) is English by default, whatever the system language is.
+- **Languages:** a tiny JSON dictionary layer (`ui/i18n/<code>.json`, no dependencies). Spanish is fully translated; adding a language is one file (copy `en.json`, translate, `node scripts/i18n.mjs` checks keys and placeholders). Picker in Advanced settings > Language (also on the welcome sheet), saved in `[ui] language` of `profito.toml` (`GET/POST /api/lang`); the number, currency and date formats follow the language file. The tray menu follows it too.
+- **Notice:** "The AI can make mistakes sometimes." is always visible in the footer.
+- **Cleanup:** the unused ghost mock sheets (`sheets-setup.js`, most of `sheets-app.js`, the dead sheets of `sheets.js`) are removed; the chart shows your local time zone instead of Madrid.
+- `docs/REMOTO.md` is now `docs/REMOTE.md` (English).
+
 ## [0.2.2] - free stack
 - **Jupiter:** moved from the retiring `lite-api.jup.ag` to the free `api.jup.ag/swap/v1` (old configs are rewritten automatically). Optional FREE key via `JUPITER_API_KEY` (`solana.jupiter_api_key_env`). Requests never carry a platform fee, referral account or Jito tip, and a quote that includes a platform fee is refused. At most ~1 request/s (0,5/s without a key), identical quotes cached for 2 s. All swap guards unchanged (tx parsing, simulation, balance deltas, tx_lock).
 - **AI cost:** the AI is asked only on events (new callout; held coin moved >= `typesafe.held_move_pct`, risk signal, sell decision), never on a timer; the same coin is not asked twice inside `typesafe.min_secs_between_calls_per_coin` (the previous answer is reused). Monthly token/spend counter and `usage.monthly_cap_usd` already stop the AI at the cap. Typical cost < 1 $/month; no key = fixed rules, 0 $.

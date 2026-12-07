@@ -1,4 +1,4 @@
-/* v3.3 · app.js — wiring + boot of the single page (index.html). Needs core.js, views.js, sheets.js, data.js, engine.js, chart.js. */
+/* app.js — wiring + boot of the single page (index.html). Needs core.js, views.js, sheets.js, data.js, engine.js, chart.js. */
 (() => {
 const PF = window.PF; if (!PF) return;
 const { A, $, $$, E, S, F, V, sheet, toast, mode, store } = PF;
@@ -11,22 +11,22 @@ const menu = $("#menu"), av = $("#avatar");
 const closeMenu = () => { menu.hidden = true; av.setAttribute("aria-expanded", "false"); };
 av.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; av.setAttribute("aria-expanded", String(!menu.hidden)); };
 document.addEventListener("click", closeMenu); document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
-const GO = { add: () => F.add(), out: () => F.withdraw(), setup: () => F.setupResume(), pair: () => F.pair(), moves: () => F.moves(), wallet: () => F.wallet(), usage: () => F.usage(), adv: () => F.adv(), help: F.help, pc: () => F.pair() };
+const GO = { lang: () => F.language(), add: () => F.add(), out: () => F.withdraw(), setup: () => F.setupResume(), pair: () => F.pair(), moves: () => F.moves(), wallet: () => F.wallet(), usage: () => F.usage(), adv: () => F.adv(), help: F.help, pc: () => F.pair() };
 $$("[data-go]", menu).forEach((b) => b.onclick = () => GO[b.dataset.go]());
 $("#bal").onclick = F.cash;
 $("#pill").onclick = () => F.control();
 $("#activate").onclick = () => F.setupResume();
 $("#phone").onclick = () => F.pair();
 $("#update-later").onclick = () => ($("#update").hidden = true);
-$("#update-go").onclick = async () => { const r = await E.api("POST", "/api/app/update", {}); if (!r.ok) return toast(r.error); $("#update").hidden = true; toast("Actualizando… Profito se reiniciará"); };
+$("#update-go").onclick = async () => { const r = await E.api("POST", "/api/app/update", {}); if (!r.ok) return toast(trs(r.error)); $("#update").hidden = true; toast(tr("Updating… Profito will restart")); };
 /* desktop app: the shell tells the daemon when an update is ready; the page only reads /api/app */
 let shownUpdate = "";
 PF.checkApp = async () => { const r = await E.api("GET", "/api/app"); if (!r.ok || !r.data.desktop) return; const u = r.data.update;
-  if (u && u.version !== shownUpdate) { shownUpdate = u.version; $("#update").querySelector("b").textContent = "Actualización disponible"; $("#update").querySelector("small").textContent = `v${u.version}${u.notes ? " · " + u.notes.split("\n")[0].slice(0, 80) : ""}`; $("#update").hidden = false; } };
+  if (u && u.version !== shownUpdate) { shownUpdate = u.version; $("#update").querySelector("b").textContent = tr("Update available"); $("#update").querySelector("small").textContent = `v${u.version}${u.notes ? " · " + u.notes.split("\n")[0].slice(0, 80) : ""}`; $("#update").hidden = false; } };
 setInterval(() => PF.checkApp(), 60000);
 /* desktop window: links to the explorer etc. open in the system browser (the daemon only opens a short list of hosts) */
 document.addEventListener("click", (ev) => { if (!document.documentElement.dataset.shell) return; const a = ev.target.closest && ev.target.closest('a[href^="https://"]'); if (!a) return;
-  ev.preventDefault(); E.api("POST", "/api/open_url", { url: a.href }).then((r) => { if (!r.ok) toast(r.error); }); });
+  ev.preventDefault(); E.api("POST", "/api/open_url", { url: a.href }).then((r) => { if (!r.ok) toast(trs(r.error)); }); });
 $("#stats").onclick = F.stats;
 document.addEventListener("click", (e) => {
   const t = e.target.closest("button"); if (!t) return;
@@ -38,7 +38,7 @@ $("#list").addEventListener("click", (e) => { const r = e.target.closest("[data-
 
 /* ───────── engine events → views (rows appear the instant they exist) ───────── */
 E.on("feed", (r) => S.running && V.pushFeed(r, true));
-E.on("trade", (t) => { if (!S.running) return; V.prependTrade(t); V.stats(); V.controls(); if (E.cancelled && !E.positions.length) toast("Todas tus monedas están cerradas."); });
+E.on("trade", (t) => { if (!S.running) return; V.prependTrade(t); V.stats(); V.controls(); if (E.cancelled && !E.positions.length) toast(tr("All your coins are closed.")); });
 E.on("mgr", () => { V.status(); V.pill(); V.controls(); V.band(); });
 E.on("flight", (d) => S.running && V.flight(d.coin, d.to, d.from));
 E.on("mk", () => S.running && S.chart && S.chart.mark(E.markers));
@@ -52,17 +52,17 @@ let booted = false;
 /* First-run state: the empty page (0 $, no feed, no chart) until setup is done or skipped on purpose. */
 PF.setupDone = null;
 PF.loadSetup = async () => { const r = await E.api("GET", "/api/setup"); PF.setupDone = r.ok ? !!r.data.done : true; return PF.setupDone; };
-PF.demo = () => !!(E.meta && E.meta.market === "Simulado");
-/* `Retirar` makes no sense with simulated money; "Configurar Profito" is in the menu only while setup is pending */
+PF.demo = () => !!(E.meta && (E.meta.market === "Simulated" || E.meta.market === "Simulado"));
+/* "Withdraw" makes no sense with simulated money; "Set up Profito" is in the menu only while setup is pending */
 PF.applyMode = () => { const paper = !E.live(); $$("[data-go=out]", menu).forEach((b) => (b.hidden = paper)); $$("[data-go=setup]", menu).forEach((b) => (b.hidden = PF.setupDone !== false));
-  if (PF.demo()) $("#modetxt").textContent = "DEMO: mercado y dinero simulados."; };
-/* setup just finished: the daemon was paused while nothing was configured, so drop the "En pausa" notes it wrote meanwhile */
-PF.finishSetup = () => { PF.setupDone = true; E.feed = E.feed.filter((r) => !(r.kind === "info" && r.title === "En pausa")); PF.render(); };
+  if (PF.demo()) $("#modetxt").textContent = tr("DEMO: simulated market and money."); };
+/* setup just finished: the daemon was paused while nothing was configured, so drop the "Paused" notes it wrote meanwhile */
+PF.finishSetup = () => { PF.setupDone = true; E.feed = E.feed.filter((r) => !(r.kind === "info" && (r.title === "Paused" || r.title === "En pausa"))); PF.render(); };
 PF.render = () => {
   S.running = PF.setupDone !== false; E.running = S.running;
   $("#empty").hidden = S.running; $("#feed").hidden = !S.running;
   const f = $("#feed"); f.replaceChildren(); if (S.running) E.feed.slice().reverse().forEach((r) => V.pushFeed(r, false));
-  S.moves = E.live() || !S.running ? [] : [{ id: "PF-paper", k: "dep", title: "Depósito", sub: "Dinero simulado (modo papel)", amt: E.startCash, fee: 0, ts: 0, st: "ok" }];
+  S.moves = E.live() || !S.running ? [] : [{ id: "PF-paper", k: "dep", title: tr("Deposit"), sub: tr("Simulated money (paper mode)"), amt: E.startCash, fee: 0, ts: 0, st: "ok" }];
   PF.modeBanner && PF.modeBanner(); PF.applyMode();
   V.all(); V.away(); V.mountChart(); if (S.running) V.loadChart();
 };
@@ -73,6 +73,7 @@ if (PF.LIVE) {
     const m = E.meta && E.meta.mode;
     if (seenMode && m && m !== seenMode) { location.reload(); return; }   /* the daemon restarted in another mode */
     seenMode = m;
+    PFI18N.sync(E.api);                            /* follow the language saved in profito.toml (reloads once if it differs) */
     if (PF.REMOTE) PF.setupDone = true; else await PF.loadSetup();
     PF.render();
     if (!booted) { booted = true; PF.afterBoot && PF.afterBoot(); }

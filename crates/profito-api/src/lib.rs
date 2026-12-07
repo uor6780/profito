@@ -3,7 +3,7 @@
 //! Trading
 //! * `GET  /api/state`        full snapshot (same JSON as the first WebSocket message)
 //! * `GET  /ws`               WebSocket: snapshot, then events (`feed`, `tick`, `trade`, `status`, `flight`, `marker`)
-//! * `POST /api/pause` · `/api/resume` · `/api/sell_all` · `/api/sell/:id` · `/api/risk` (`{"level":"suave|medio|fuerte"}`)
+//! * `POST /api/pause` · `/api/resume` · `/api/sell_all` · `/api/sell/:id` · `/api/risk` (`{"level":"mild|medium|strong|custom", ...}`) · `/api/lang`
 //!
 //! Settings, traders, AI, usage (M3)
 //! * `GET/POST /api/callers`     the traders list (toggle, add, edit, remove) saved to callers.toml, applied at once
@@ -22,7 +22,7 @@
 //! * `GET/POST /api/settings`                RPC endpoint, limits shown read-only
 //! * `POST /api/mode`                        paper <-> live (live needs the explicit confirmation text)
 //!
-//! Phone remote (M5): `GET /api/remote` · `POST /api/remote/enable|pair|cancel_pair|revoke` (loopback, for the "Conectar móvil" sheet);
+//! Phone remote (M5): `GET /api/remote` · `POST /api/remote/enable|pair|cancel_pair|revoke` (loopback, for the "Connect phone" sheet);
 //! the phone itself talks to a different, signed and allow-listed router (`remote_router`, see the `remote` module).
 //!
 //! Security: the daemon binds to loopback by default; every request must carry a loopback `Host`, and a
@@ -50,7 +50,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use profito_agents::{Engine, SellError};
-use profito_config::RiskLevel;
+use profito_config::{RiskChoice, RiskLevel};
 use profito_core::hub::Event;
 use profito_live::Services;
 use serde::Deserialize;
@@ -185,18 +185,36 @@ pub(crate) async fn sell(State(st): State<AppState>, h: HeaderMap, Path(id): Pat
         Err(SellError::Failed(e)) => err(StatusCode::BAD_GATEWAY, e),
     }
 }
+/// `{"level": "mild|medium|strong|custom"}`; for `custom` also `pct` (0.01..=1), and optionally `maxCoins`, `dailyStopPct`,
+/// `stopLossPct`, `takeProfitPct`. The old names suave / medio / fuerte are accepted too.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct RiskBody {
     level: String,
+    pct: Option<f64>,
+    max_coins: Option<u32>,
+    daily_stop_pct: Option<f64>,
+    stop_loss_pct: Option<f64>,
+    take_profit_pct: Option<f64>,
 }
 pub(crate) async fn risk(State(st): State<AppState>, Json(b): Json<RiskBody>) -> Response {
-    match RiskLevel::from_key(&b.level) {
-        Some(l) => {
-            st.engine.set_level(l);
-            Json(json!({"ok": true})).into_response()
-        }
-        None => err(StatusCode::BAD_REQUEST, "level must be suave, medio or fuerte"),
+    let Some(level) = RiskLevel::from_key(&b.level) else {
+        return err(StatusCode::BAD_REQUEST, "Level must be mild, medium, strong or custom");
+    };
+    let choice = RiskChoice { level: Some(level), pct: b.pct, max_coins: b.max_coins, daily_stop_pct: b.daily_stop_pct, stop_loss_pct: b.stop_loss_pct, take_profit_pct: b.take_profit_pct };
+    if level != RiskLevel::Custom && (b.pct.is_some() || b.max_coins.is_some() || b.daily_stop_pct.is_some() || b.stop_loss_pct.is_some()) {
+        return err(StatusCode::BAD_REQUEST, "Own numbers need the Custom level");
     }
+    if let Err(e) = choice.validate() {
+        return err(StatusCode::BAD_REQUEST, e);
+    }
+    // Saved in profito.toml (comments kept, validated as a whole), then applied right away: no restart.
+    if let Err(e) = st.admin.cfg.patch(&choice.patch()) {
+        return err(StatusCode::BAD_REQUEST, e.to_string());
+    }
+    st.engine.hub().set_cfg(st.admin.cfg.cfg());
+    st.engine.set_level(level);
+    Json(json!({"ok": true, "riskTable": st.engine.hub().snapshot().risk_table})).into_response()
 }
 
 async fn ws(State(st): State<AppState>, up: WebSocketUpgrade) -> Response {
@@ -418,8 +436,8 @@ mod tests {
         for (m, p, body) in [
             ("POST", "/api/withdraw/prepare", json!({"to": "x", "amount": 1})),
             ("POST", "/api/withdraw/confirm", json!({})),
-            ("POST", "/api/mode", json!({"mode": "live", "confirm": "DINERO REAL"})),
-            ("POST", "/api/wallet/reveal", json!({"ack": "MOSTRAR FRASE"})),
+            ("POST", "/api/mode", json!({"mode": "live", "confirm": "REAL MONEY"})),
+            ("POST", "/api/wallet/reveal", json!({"ack": "SHOW PHRASE"})),
             ("POST", "/api/wallet/create", json!({})),
             ("GET", "/api/wallet", json!(null)),
             ("GET", "/api/money", json!(null)),
@@ -638,8 +656,9 @@ mod tests {
         let body = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
         let v: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(v["meta"]["mode"], "paper");
-        assert_eq!(v["status"]["risk"], "medio");
-        assert_eq!(v["riskTable"]["fuerte"]["pct"], 0.3);
+        assert_eq!(v["status"]["risk"], "medium");
+        assert_eq!(v["riskTable"]["strong"]["pct"], 0.3);
+        assert_eq!(v["riskTable"]["custom"]["pct"], 0.2, "custom starts at 20 %");
         assert!(v["base"].as_array().unwrap().len() >= 90);
 
         let r = app.clone().oneshot(req("POST", "/api/pause", "127.0.0.1:8787", Some("http://127.0.0.1:8787"))).await.unwrap();
@@ -660,11 +679,82 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn custom_risk_is_validated_saved_and_applied() {
+        let (app, e, admin, dir) = app_with(profito_config::Config::default());
+        // a custom level: the user's own numbers, saved in profito.toml and live at once
+        let body = json!({"level": "custom", "pct": 0.35, "maxCoins": 6, "dailyStopPct": 0.12, "stopLossPct": 0.09, "takeProfitPct": 0.2});
+        let (s, v) = call(&app, "POST", "/api/risk", Some(body), true).await;
+        assert_eq!(s, 200, "{v}");
+        assert_eq!(v["riskTable"]["custom"]["pct"], 0.35);
+        let snap = e.hub().snapshot();
+        assert_eq!(snap.status.risk, "custom");
+        let row = &snap.risk_table["custom"];
+        assert_eq!((row.pct, row.coins, row.stop, row.loss, row.tp), (0.35, 6, 0.12, 0.09, 0.2));
+        let cfg = admin.cfg.cfg();
+        assert_eq!((cfg.risk.level, cfg.risk.custom_pct, cfg.risk.max_coins), (profito_config::RiskLevel::Custom, 0.35, Some(6)));
+        assert!(std::fs::read_to_string(dir.join("profito.toml")).unwrap().contains("custom_pct"));
+        // the next buy is sized with the custom number
+        let ctx = e.hub().ctx();
+        assert_eq!(profito_core::risk::position_size(ctx.cfg.buy_pct(ctx.level), 1000.0, 1000.0), Some(350.0));
+        // out-of-range numbers are refused and change nothing
+        for bad in [json!({"level":"custom","pct":0.0}), json!({"level":"custom","pct":1.5}), json!({"level":"custom","pct":0.2,"maxCoins":0}), json!({"level":"custom","pct":0.2,"maxCoins":99}),
+                    json!({"level":"custom","pct":0.2,"dailyStopPct":2.0}), json!({"level":"custom","pct":0.2,"stopLossPct":0.0}), json!({"level":"custom","pct":0.2,"takeProfitPct":-1.0}),
+                    json!({"level":"medium","pct":0.5}), json!({"level":"nope"})] {
+            let (s, v) = call(&app, "POST", "/api/risk", Some(bad.clone()), true).await;
+            assert_eq!(s, 400, "{bad} -> {v}");
+            assert!(v["error"].as_str().is_some_and(|m| !m.is_empty()));
+        }
+        assert_eq!(e.hub().snapshot().risk_table["custom"].pct, 0.35, "a refused request changes nothing");
+        // back to a quick pick: its own numbers apply again, custom overrides are cleared
+        let (s, _) = call(&app, "POST", "/api/risk", Some(json!({"level": "mild"})), true).await;
+        assert_eq!(s, 200);
+        let snap = e.hub().snapshot();
+        assert_eq!(snap.status.risk, "mild");
+        assert_eq!((snap.risk_table["mild"].pct, snap.risk_table["mild"].coins, snap.risk_table["mild"].stop), (0.10, 5, 0.05));
+        assert_eq!(admin.cfg.cfg().risk.max_coins, None);
+        e.shutdown();
+    }
+
+    #[test]
+    fn languages_are_the_json_files_of_the_ui_folder() {
+        let dir = std::env::temp_dir().join(format!("profito-lang-test-{}-{}", std::process::id(), profito_core::now_ms()));
+        std::fs::create_dir_all(dir.join("i18n")).unwrap();
+        assert_eq!(admin::languages(None).len(), 1, "English is always there");
+        std::fs::write(dir.join("i18n/es.json"), r#"{"_name":"Español","Hello":"Hola"}"#).unwrap();
+        std::fs::write(dir.join("i18n/fr.json"), r#"{"_name":"Français"}"#).unwrap();
+        std::fs::write(dir.join("i18n/broken.json"), "not json").unwrap();
+        std::fs::write(dir.join("i18n/NOPE.json"), r#"{"_name":"x"}"#).unwrap();
+        std::fs::write(dir.join("i18n/nameless.json"), r#"{"a":"b"}"#).unwrap();
+        let l = admin::languages(Some(&dir));
+        let codes: Vec<&str> = l.iter().map(|x| x["code"].as_str().unwrap()).collect();
+        assert_eq!(codes, ["en", "es", "fr"], "English first, then by name");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_language_is_english_by_default_and_can_be_saved() {
+        let (app, e, admin, dir) = app_with(profito_config::Config::default());
+        let (s, v) = call(&app, "GET", "/api/lang", None, false).await;
+        assert_eq!((s.as_u16(), v["language"].as_str()), (200, Some("en")));
+        assert_eq!(v["available"][0]["code"], "en");
+        // saving needs the X-Profito header, like every other setting
+        assert_eq!(call(&app, "POST", "/api/lang", Some(json!({"language": "en"})), false).await.0, 403);
+        for bad in ["xx", "../etc", "", "EN"] {
+            assert_eq!(call(&app, "POST", "/api/lang", Some(json!({"language": bad})), true).await.0, 400, "{bad}");
+        }
+        let (s, v) = call(&app, "POST", "/api/lang", Some(json!({"language": "en"})), true).await;
+        assert_eq!((s.as_u16(), v["language"].as_str()), (200, Some("en")));
+        assert!(std::fs::read_to_string(dir.join("profito.toml")).unwrap().contains("language"));
+        assert_eq!(admin.cfg.cfg().ui.language, "en");
+        e.shutdown();
+    }
+
+    #[tokio::test]
     async fn risk_endpoint_validates() {
         let (app, e) = app();
         let ok = Request::builder().method("POST").uri("/api/risk").header("host", "localhost:8787").header("content-type", "application/json").body(Body::from(r#"{"level":"fuerte"}"#)).unwrap();
         assert_eq!(app.clone().oneshot(ok).await.unwrap().status(), 200);
-        assert_eq!(e.hub().snapshot().status.risk, "fuerte");
+        assert_eq!(e.hub().snapshot().status.risk, "strong", "the old Spanish name still works");
         let bad = Request::builder().method("POST").uri("/api/risk").header("host", "localhost:8787").header("content-type", "application/json").body(Body::from(r#"{"level":"loco"}"#)).unwrap();
         assert_eq!(app.clone().oneshot(bad).await.unwrap().status(), 400);
         assert_eq!(app.oneshot(req("POST", "/api/sell/42", "localhost:8787", None)).await.unwrap().status(), 404);
@@ -674,7 +764,7 @@ mod tests {
     #[tokio::test]
     async fn money_and_secret_endpoints_need_the_custom_header() {
         let (app, e) = app();
-        for (m, u, b) in [("POST", "/api/wallet/create", None), ("POST", "/api/wallet/reveal", Some(json!({"ack": "MOSTRAR FRASE"}))), ("POST", "/api/withdraw/confirm", Some(json!({"token": "x"}))), ("POST", "/api/mode", Some(json!({"mode": "live", "confirm": "DINERO REAL"})))] {
+        for (m, u, b) in [("POST", "/api/wallet/create", None), ("POST", "/api/wallet/reveal", Some(json!({"ack": "SHOW PHRASE"}))), ("POST", "/api/withdraw/confirm", Some(json!({"token": "x"}))), ("POST", "/api/mode", Some(json!({"mode": "live", "confirm": "REAL MONEY"})))] {
             let (s, _) = call(&app, m, u, b, false).await;
             assert_eq!(s, 403, "{u} must refuse a call without X-Profito");
         }
@@ -708,11 +798,11 @@ mod tests {
         assert_eq!(st["address"], addr.as_str());
         // guarded reveal: needs the ack text, then returns the same words, and is rate limited
         assert_eq!(call(&app, "POST", "/api/wallet/reveal", Some(json!({"ack": "yes"})), true).await.0, 400);
-        let (s, v) = call(&app, "POST", "/api/wallet/reveal", Some(json!({"ack": "MOSTRAR FRASE"})), true).await;
+        let (s, v) = call(&app, "POST", "/api/wallet/reveal", Some(json!({"ack": "SHOW PHRASE"})), true).await;
         assert_eq!(s, 200);
         let shown: Vec<String> = v["words"].as_array().unwrap().iter().map(|w| w.as_str().unwrap().to_string()).collect();
         assert_eq!(shown, words);
-        assert_eq!(call(&app, "POST", "/api/wallet/reveal", Some(json!({"ack": "MOSTRAR FRASE"})), true).await.0, 429);
+        assert_eq!(call(&app, "POST", "/api/wallet/reveal", Some(json!({"ack": "SHOW PHRASE"})), true).await.0, 429);
         e.shutdown();
     }
 
@@ -723,7 +813,7 @@ mod tests {
         assert_eq!((v["mode"].as_str(), v["savedMode"].as_str()), (Some("paper"), Some("paper")));
         assert_eq!(call(&app, "POST", "/api/mode", Some(json!({"mode": "live"})), true).await.0, 400, "no confirmation text");
         assert_eq!(call(&app, "POST", "/api/mode", Some(json!({"mode": "live", "confirm": "si"})), true).await.0, 400);
-        let (s, v) = call(&app, "POST", "/api/mode", Some(json!({"mode": "live", "confirm": "DINERO REAL"})), true).await;
+        let (s, v) = call(&app, "POST", "/api/mode", Some(json!({"mode": "live", "confirm": "REAL MONEY"})), true).await;
         assert_eq!(s, 409, "no wallet yet: {v}");
         assert_eq!(call(&app, "GET", "/api/settings", None, false).await.1["savedMode"], "paper", "nothing was saved");
         assert_eq!(call(&app, "POST", "/api/mode", Some(json!({"mode": "banana"})), true).await.0, 400);
@@ -804,7 +894,7 @@ mod tests {
         cfg.typesafe.api_key_env = "PROFITO_TEST_NO_SUCH_VAR".into();
         let (app, e, admin, _) = app_with(cfg);
         let (_, v) = call(&app, "GET", "/api/ai", None, false).await;
-        assert_eq!((v["hasKey"].clone(), v["advisor"].as_str()), (json!(false), Some("regla fija")));
+        assert_eq!((v["hasKey"].clone(), v["advisor"].as_str()), (json!(false), Some("fixed rule")));
         // a wrong key is refused and not saved
         let (s, v) = call(&app, "POST", "/api/ai/key", Some(json!({"key": "bad-key"})), true).await;
         assert_eq!(s, 400, "{v}");
@@ -829,14 +919,14 @@ mod tests {
         admin.usage.record_ai(1_000_000, 0);
         let (_, u) = call(&app, "GET", "/api/usage", None, false).await;
         assert_eq!(u["usage"]["blocked"], true);
-        assert_eq!(u["advisor"], "regla fija (tope de gasto)");
+        assert_eq!(u["advisor"], "fixed rule (spending cap)");
         assert!((u["usage"]["aiUsd"].as_f64().unwrap() - 0.042).abs() < 1e-9);
         // lifting the cap resumes the AI
         let (_, u) = call(&app, "POST", "/api/usage/cap", Some(json!({"cap": null})), true).await;
         assert_eq!(u["usage"]["blocked"], false);
         // removing the key goes back to the fixed rule
         assert_eq!(call(&app, "POST", "/api/ai/key", Some(json!({"key": ""})), true).await.0, 200);
-        assert_eq!(call(&app, "GET", "/api/ai", None, false).await.1["advisor"], "regla fija");
+        assert_eq!(call(&app, "GET", "/api/ai", None, false).await.1["advisor"], "fixed rule");
         e.shutdown();
     }
 

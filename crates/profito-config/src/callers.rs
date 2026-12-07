@@ -9,7 +9,7 @@ use std::path::Path;
 pub struct Caller {
     pub id: String,
     pub handle: String,
-    /// Why this caller counts (shown on the feed row), e.g. "30 d: +1.599 SOL" or "1,2 M $ en cartera".
+    /// Why this caller counts (shown on the feed row), e.g. "30 d: +1.599 SOL" or "$1.2M portfolio".
     pub crit: String,
     /// Solana wallet address tracked on-chain.
     pub address: String,
@@ -115,10 +115,10 @@ impl CallersFile {
 /// The fictional callers of the offline demo (`--simulated`, `callouts.source = "replay"`). They are invented on purpose and
 /// not real wallets: real handles must never be shown buying coins they did not buy.
 pub fn demo_callers() -> Vec<Caller> {
-    [("kofi-mensah", "@kofi_mensah", "482 k seguidores"), ("valeria-cruz", "@valecruz", "1,2 M $ en cartera"), ("bastian-keller", "@bastikeller", "215 k seguidores"), ("nadia-belkacem", "@nadia_bk", "640 k $ en cartera"),
-     ("ibai-etxeberria", "@ibai_eh", "318 k seguidores"), ("freya-holm", "@freyaholm", "2,4 M $ en cartera"), ("dario-esposito", "@darioesp", "151 k seguidores"), ("mina-park", "@mina_park", "890 k $ en cartera")]
+    [("kofi-mensah", "@kofi_mensah", "482k followers"), ("valeria-cruz", "@valecruz", "$1.2M portfolio"), ("bastian-keller", "@bastikeller", "215k followers"), ("nadia-belkacem", "@nadia_bk", "$640k portfolio"),
+     ("ibai-etxeberria", "@ibai_eh", "318k followers"), ("freya-holm", "@freyaholm", "$2.4M portfolio"), ("dario-esposito", "@darioesp", "151k followers"), ("mina-park", "@mina_park", "$890k portfolio")]
         .iter()
-        .map(|(id, handle, crit)| Caller { id: (*id).into(), handle: (*handle).into(), crit: (*crit).into(), placeholder: true, avatar: format!("vendor/avatars/{id}.svg"), why: "personaje ficticio de la demostración sin conexión".into(), ..Default::default() })
+        .map(|(id, handle, crit)| Caller { id: (*id).into(), handle: (*handle).into(), crit: (*crit).into(), placeholder: true, avatar: format!("vendor/avatars/{id}.svg"), why: "made-up character from the offline demo".into(), ..Default::default() })
         .collect()
 }
 

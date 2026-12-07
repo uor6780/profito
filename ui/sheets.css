@@ -209,3 +209,10 @@ select.input{appearance:none}
 .login{grid-template-columns:minmax(0,1fr)}
 .login__form{justify-self:center}
 .code__c{width:0}
+
+/* Custom risk (Control): slider + number, advanced overrides */
+.cust{display:flex;flex-direction:column;gap:var(--s-4)}
+.cust__row{display:flex;align-items:center;gap:var(--s-4)}
+.cust__row input[type=range]{flex:1;min-width:0;accent-color:#fff;height:28px;cursor:pointer}
+.cust__warn{color:var(--c-warn,#e5a23d)}
+.cust .adv .list-rows{gap:0}

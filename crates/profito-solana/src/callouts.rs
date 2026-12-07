@@ -67,7 +67,7 @@ impl ReplayCalloutSource {
 #[async_trait]
 impl CalloutSource for ReplayCalloutSource {
     fn name(&self) -> &str {
-        if self.script.is_some() { "Repetición" } else { "Simulados" }
+        if self.script.is_some() { "Replay" } else { "Simulated" }
     }
     async fn next(&mut self) -> Option<Callout> {
         if self.callers.is_empty() {

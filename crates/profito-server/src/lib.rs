@@ -1,7 +1,7 @@
 //! `profito` — the daemon, as a library (the `profito` binary and the desktop app both run it in-process).
 //! `profito` — the daemon. `profito --headless` runs it without opening a browser.
 //! Paper mode (default): simulated fills on real market data. Live mode (M2): real swaps through Jupiter, signed
-//! with your local wallet, only after you switch it on in the app (Ajustes avanzados) and confirm.
+//! with your local wallet, only after you switch it on in the app (Advanced settings) and confirm.
 
 mod cli;
 
@@ -30,7 +30,7 @@ USAGE: profito [--headless] [--config profito.toml] [--port 8787] [--ui-dir app/
   --bind <ip>       address for the main UI/API (default 127.0.0.1). 0.0.0.0 only inside a container whose port is published to
                     127.0.0.1 (docker compose does that); the daemon still refuses any Host that is not loopback
   --passphrase-stdin  read the wallet passphrase (one line) from standard input at start
-  --remote          start the phone-remote listener now (otherwise: Ajustes / the \"Conectar móvil\" switch, or [remote] enabled = true)
+  --remote          start the phone-remote listener now (otherwise: Settings / the \"Connect phone\" switch, or [remote] enabled = true)
   --config <file>   settings file (default ./profito.toml; missing = defaults)
   --port <n>        HTTP/WebSocket/UI port on 127.0.0.1 (default 8787)
   --ui-dir <dir>    folder with the web UI (default: ./ui, ./app/ui or next to the binary)
@@ -147,7 +147,7 @@ async fn pick_market(cfg: &Config, force_sim: bool) -> (Arc<dyn MarketData>, Opt
         },
         Err(e) => tracing::warn!("cannot build the DexScreener client: {e}"),
     }
-    (sim(), Some("Sin acceso a datos de mercado reales: usando monedas simuladas".into()))
+    (sim(), Some("No access to real market data: using simulated coins".into()))
 }
 
 /// `~/x` -> home; anything else as is.
@@ -212,7 +212,7 @@ pub async fn run(args: Args, logs: Arc<LogRing>) -> Result<()> {
     }
     cfg.validate().context("settings")?;
     if cfg.server.host != "127.0.0.1" && cfg.server.host != "localhost" {
-        bail!("server.host must be 127.0.0.1. To reach the bot from a phone use the phone remote (Conectar móvil, docs/REMOTO.md); inside Docker use --bind 0.0.0.0 with the port published to 127.0.0.1 only (docs/VPS.md)");
+        bail!("server.host must be 127.0.0.1. To reach the bot from a phone use the phone remote (Connect phone, docs/REMOTE.md); inside Docker use --bind 0.0.0.0 with the port published to 127.0.0.1 only (docs/VPS.md)");
     }
     if args.headless && cfg.wallet.storage == profito_config::WalletStorage::Auto {
         // a server has no keychain: keep the wallet in the encrypted file, decided up front instead of by probing
@@ -227,7 +227,7 @@ pub async fn run(args: Args, logs: Arc<LogRing>) -> Result<()> {
     // The live copy of profito.toml + callers.toml: edited from the app, or by hand (picked up within a second or two).
     let mgr = ConfigManager::load(&args.config, &resolve(&args.config, &cfg.callouts.callers_file)).context("loading the settings")?;
     if mgr.enabled_callers().is_empty() && cfg.callouts.source == CalloutKind::Wallets {
-        tracing::warn!("no trader is enabled in callers.toml: there will be no callouts until you add or switch one on (Ajustes avanzados > Wallets de traders)");
+        tracing::warn!("no trader is enabled in callers.toml: there will be no callouts until you add or switch one on (Advanced settings > Trader wallets)");
     }
 
     // ── storage: database + wallet ──
@@ -395,27 +395,27 @@ async fn run_session(args: &Args, mgr: &Arc<ConfigManager>, admin: &Arc<Admin>, 
 
     let start = if mode == Mode::Paper { cfg.paper.starting_cash_usd } else { 0.0 };
     let hub = Hub::with_mode(cfg.clone(), mode, start);
-    let source_name = if want_replay { source.name().to_string() } else { "Wallets en cadena".to_string() };
+    let source_name = if want_replay { source.name().to_string() } else { "On-chain wallets".to_string() };
     hub.restore(store.restore(mode.key()).context("reading the saved account")?);
     hub.set_meta(market.name(), &advisor.name(), &source_name);
     let restored = !hub.is_fresh() || !hub.positions().is_empty();
     match mode {
-        Mode::Paper => hub.push_feed(info_row("buyer", if restored { "Reanudado" } else { "En marcha" }, "Modo papel: dinero simulado. Espero avisos de grandes traders")),
-        Mode::Live => hub.push_feed(info_row("buyer", if restored { "Reanudado" } else { "En marcha" }, "Dinero real: compro con los USDC de tu wallet. La IA puede equivocarse")),
+        Mode::Paper => hub.push_feed(info_row("buyer", if restored { "Resumed" } else { "Running" }, "Paper mode: simulated money. Waiting for callouts from big traders")),
+        Mode::Live => hub.push_feed(info_row("buyer", if restored { "Resumed" } else { "Running" }, "Real money: I buy with the USDC in your wallet. The AI can make mistakes")),
     };
     if first {
-        hub.push_feed(info_row("m1", "Cuidaré tus monedas", "Vigilo cada moneda abierta y vendo con ganancia, con freno o ante una estafa"));
+        hub.push_feed(info_row("m1", "I will look after your coins", "I watch every open coin and sell at a profit, at the stop, or on a scam"));
     }
     if let Some(n) = fallback_note {
-        hub.push_feed(info_row("buyer", "Datos simulados", n));
+        hub.push_feed(info_row("buyer", "Simulated data", n));
     }
     if want_replay {
-        let why = if simulated_market { "Datos simulados: los avisos son de personajes ficticios" } else { "Avisos simulados de personajes ficticios (callouts.source = \"replay\")" };
-        hub.push_feed(info_row("buyer", "Avisos de demostración", why));
+        let why = if simulated_market { "Simulated data: the callouts come from made-up characters" } else { "Simulated callouts from made-up characters (callouts.source = \"replay\")" };
+        hub.push_feed(info_row("buyer", "Demo callouts", why));
     } else {
         let n = mgr.enabled_callers().len();
-        let how = if svc.ws_url().is_some() { "en directo (WebSocket)" } else { "cada pocos segundos (RPC público: pon el tuyo en Ajustes avanzados para ir más rápido)" };
-        hub.push_feed(info_row("buyer", "Siguiendo wallets", format!("{n} traders vigilados {how}. Compro cuando uno compra una moneda nueva con fuerza")));
+        let how = if svc.ws_url().is_some() { "live (WebSocket)" } else { "every few seconds (public RPC: add your own in Advanced settings to go faster)" };
+        hub.push_feed(info_row("buyer", "Following wallets", format!("{n} traders watched {how}. I buy when one of them buys a new coin in size")));
     }
 
     let mut bg: Vec<tokio::task::JoinHandle<()>> = vec![];
@@ -423,7 +423,7 @@ async fn run_session(args: &Args, mgr: &Arc<ConfigManager>, admin: &Arc<Admin>, 
         Mode::Paper => Arc::new(PaperExec(hub.broker())),
         Mode::Live => {
             if svc.wallet.active().is_none() {
-                hub.push_feed(info_row("buyer", "Wallet bloqueada", "Desbloquea tu wallet para que los agentes puedan operar con dinero real"));
+                hub.push_feed(info_row("buyer", "Wallet locked", "Unlock your wallet so the agents can trade with real money"));
             }
             // Adopt the real balance before the agents start, so the first buy is sized on real money.
             let _ = tokio::time::timeout(Duration::from_secs(10), profito_live::sync::sync_once(svc, &hub)).await;
@@ -479,7 +479,7 @@ async fn run_session(args: &Args, mgr: &Arc<ConfigManager>, admin: &Arc<Admin>, 
         hook(url.clone());
     }
     let app = profito_api::router(engine.clone(), cfg.server.port, ui.clone(), svc.clone(), admin.clone(), remote.clone());
-    // The phone listener (other port, other router: signed calls, a short allow-list). It binds only while "Conectar móvil" is on.
+    // The phone listener (other port, other router: signed calls, a short allow-list). It binds only while "Connect phone" is on.
     let remote_task = tokio::spawn(profito_api::serve_remote(remote.clone(), profito_api::remote_router(engine.clone(), cfg.server.port, ui, svc.clone(), admin.clone(), remote.clone())));
     if remote.enabled() {
         let n = remote.devices().len();

@@ -2,9 +2,9 @@
 //! `profito` binary). The window just shows the daemon's UI at http://127.0.0.1:<port>; there is no Tauri IPC
 //! exposed to the page (updates and "open at login" travel through the daemon's own loopback API: `AppBridge`).
 //!
-//! * runs in the background: closing the window hides it; the tray icon has Abrir / Pausar-Reanudar / Salir
+//! * runs in the background: closing the window hides it; the tray icon has Open / Pause-Resume / Quit (in the app language)
 //! * single instance (a second launch just shows the window)
-//! * optional start at login (Ajustes avanzados), started hidden with `--background`
+//! * optional start at login (Advanced settings), started hidden with `--background`
 //! * auto-update: Tauri updater against GitHub Releases `latest.json` (endpoint in tauri.conf.json)
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -32,6 +32,28 @@ struct Shell {
     paused: AtomicBool,
     pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     bridge: Arc<AppBridge>,
+    /// `ui/` folder (holds `i18n/<code>.json`) and the language the tray is shown in.
+    ui: Mutex<Option<PathBuf>>,
+    lang: Mutex<String>,
+}
+
+impl Shell {
+    /// A tray text in the app language: the same `ui/i18n/<code>.json` files the page uses; English if missing.
+    fn tr(&self, key: &str) -> String {
+        let lang = self.lang.lock().map(|l| l.clone()).unwrap_or_default();
+        let ui = self.ui.lock().ok().and_then(|u| u.clone());
+        (|| -> Option<String> {
+            if lang == "en" || !lang.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+                return None;
+            }
+            let text = std::fs::read_to_string(ui?.join("i18n").join(format!("{lang}.json"))).ok()?;
+            serde_json::from_str::<serde_json::Value>(&text).ok()?[key].as_str().map(String::from)
+        })()
+        .unwrap_or_else(|| key.to_string())
+    }
+    fn pause_label(&self, paused: bool) -> String {
+        self.tr(if paused { "Resume agents" } else { "Pause agents" })
+    }
 }
 
 fn show_main(app: &AppHandle) {
@@ -98,6 +120,12 @@ async fn daemon_paused(shell: &Shell) -> Option<bool> {
     v["status"]["paused"].as_bool()
 }
 
+async fn daemon_lang(shell: &Shell) -> Option<String> {
+    let url = shell.url.lock().ok()?.clone()?;
+    let v: serde_json::Value = reqwest::Client::new().get(format!("{url}/api/lang")).timeout(Duration::from_secs(5)).send().await.ok()?.json().await.ok()?;
+    v["language"].as_str().map(String::from)
+}
+
 async fn check_update(app: AppHandle, shell: Arc<Shell>) {
     let Ok(updater) = app.updater() else { return };
     match updater.check().await {
@@ -141,7 +169,7 @@ fn main() {
     let stop = Arc::new(tokio::sync::Notify::new());
     let stopped = Arc::new(tokio::sync::Notify::new());
     let bridge = AppBridge::desktop(env!("CARGO_PKG_VERSION"));
-    let shell = Arc::new(Shell { url: Mutex::new(None), quitting: AtomicBool::new(false), stop: stop.clone(), stopped: stopped.clone(), paused: AtomicBool::new(false), pending_update: Mutex::new(None), bridge: bridge.clone() });
+    let shell = Arc::new(Shell { url: Mutex::new(None), quitting: AtomicBool::new(false), stop: stop.clone(), stopped: stopped.clone(), paused: AtomicBool::new(false), pending_update: Mutex::new(None), bridge: bridge.clone(), ui: Mutex::new(None), lang: Mutex::new("en".into()) });
     let shell_setup = shell.clone();
     let shell_run = shell.clone();
 
@@ -154,10 +182,11 @@ fn main() {
             let shell = shell_setup;
             let win = create_window(&handle)?;
 
-            // ── tray: Abrir · Pausar/Reanudar · Salir ──
-            let open_i = MenuItem::with_id(app, "open", "Abrir Profito", true, None::<&str>)?;
-            let pause_i = MenuItem::with_id(app, "pause", "Pausar agentes", true, None::<&str>)?;
-            let quit_i = MenuItem::with_id(app, "quit", "Salir", true, None::<&str>)?;
+            // ── tray: Open · Pause/Resume · Quit (English until the daemon says otherwise) ──
+            *shell.ui.lock().unwrap_or_else(|e| e.into_inner()) = find_ui(&handle);
+            let open_i = MenuItem::with_id(app, "open", "Open Profito", true, None::<&str>)?;
+            let pause_i = MenuItem::with_id(app, "pause", "Pause agents", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open_i, &pause_i, &PredefinedMenuItem::separator(app)?, &quit_i])?;
             let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))?;
             let sh = shell.clone();
@@ -176,7 +205,7 @@ fn main() {
                             let path = if now_paused { "/api/resume" } else { "/api/pause" };
                             if daemon_call(&sh, path).await.is_some() {
                                 sh.paused.store(!now_paused, Ordering::Relaxed);
-                                let _ = item.set_text(if now_paused { "Pausar agentes" } else { "Reanudar agentes" });
+                                let _ = item.set_text(sh.pause_label(!now_paused));
                             }
                         });
                     }
@@ -191,14 +220,23 @@ fn main() {
                 .build(app)?;
 
             // keep the menu text right when the page (or a keyboard shortcut) pauses the agents
+            // (and in the language picked in the app: the page and the tray read the same file)
             {
-                let (sh, item) = (shell.clone(), pause_i.clone());
+                let (sh, pause, open, quit) = (shell.clone(), pause_i.clone(), open_i.clone(), quit_i.clone());
                 tauri::async_runtime::spawn(async move {
                     loop {
                         tokio::time::sleep(Duration::from_secs(3)).await;
+                        if let Some(lang) = daemon_lang(&sh).await {
+                            let changed = { let mut l = sh.lang.lock().unwrap_or_else(|e| e.into_inner()); let c = *l != lang; *l = lang; c };
+                            if changed {
+                                let _ = open.set_text(sh.tr("Open Profito"));
+                                let _ = quit.set_text(sh.tr("Quit"));
+                                let _ = pause.set_text(sh.pause_label(sh.paused.load(Ordering::Relaxed)));
+                            }
+                        }
                         if let Some(p) = daemon_paused(&sh).await {
                             if sh.paused.swap(p, Ordering::Relaxed) != p {
-                                let _ = item.set_text(if p { "Reanudar agentes" } else { "Pausar agentes" });
+                                let _ = pause.set_text(sh.pause_label(p));
                             }
                         }
                     }
@@ -255,12 +293,12 @@ fn main() {
             tauri::async_runtime::spawn(async move {
                 if let Err(e) = profito_server::run(args, logs).await {
                     tracing::error!("daemon stopped: {e:#}");
-                    let msg = format!("No se pudo iniciar Profito: {e}").replace('\\', "\\\\").replace('\'', "\\'").replace('\n', " ");
+                    let msg = format!("Could not start Profito: {e}").replace('\\', "\\\\").replace('\'', "\\'").replace('\n', " ");
                     let _ = win_err.eval(format!("document.getElementById('m')&&(document.getElementById('m').textContent='{msg}')"));
                 }
                 stopped2.notify_waiters();
                 stopped2.notify_one();
-                let _ = h3; // the app keeps running so the error stays visible; Salir closes it
+                let _ = h3; // the app keeps running so the error stays visible; Quit closes it
             });
             Ok(())
         })

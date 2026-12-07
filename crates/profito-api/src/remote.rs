@@ -1,8 +1,8 @@
 //! Phone remote (M5): control Profito from an iPhone or Android phone, with no Profito server in between.
 //!
 //! Two listeners exist, and they are different routers:
-//! * the **desktop** one (`server.port`, loopback only): everything, including the "Conectar móvil" sheet endpoints (`/api/remote*`);
-//! * the **remote** one (`remote.port`, bound to the LAN only after the user switches on "Conectar móvil"): the web UI as an
+//! * the **desktop** one (`server.port`, loopback only): everything, including the "Connect phone" sheet endpoints (`/api/remote*`);
+//! * the **remote** one (`remote.port`, bound to the LAN only after the user switches on "Connect phone"): the web UI as an
 //!   installable PWA, `POST /r/pair`, and a short **allow-list** of signed API calls (state, pause, resume, sell, sell all, risk).
 //!   Everything else under `/api/` answers `403 desktop_only` (withdraw, live-mode switch, recovery phrase, settings, wallet...).
 //!
@@ -238,7 +238,7 @@ impl Remote {
         Arc::new(Remote {
             store,
             cfg,
-            computer: clean_text(&computer, 40).unwrap_or_else(|| "tu ordenador".into()),
+            computer: clean_text(&computer, 40).unwrap_or_else(|| "your computer".into()),
             devices: Mutex::new(devices),
             pairing: Mutex::new(None),
             nonces: Mutex::default(),
@@ -467,7 +467,7 @@ pub fn detect_computer_name() -> String {
     if cfg!(target_os = "macos") { run("scutil", &["--get", "ComputerName"]) } else { None }
         .or_else(|| std::env::var("COMPUTERNAME").ok())
         .or_else(|| run("hostname", &[]))
-        .unwrap_or_else(|| "tu ordenador".into())
+        .unwrap_or_else(|| "your computer".into())
 }
 
 /// The address of this computer on the local network (the interface the OS would use to reach the Internet).
@@ -529,7 +529,7 @@ pub async fn serve_remote(remote: Arc<Remote>, router: Router) {
         let listener = match bind_retry(&addr).await {
             Ok(l) => l,
             Err(e) => {
-                let msg = format!("No se pudo abrir el puerto {} para el móvil ({e}). ¿Otra copia de Profito?", remote.cfg.port);
+                let msg = format!("Could not open port {} for the phone ({e}). Another copy of Profito?", remote.cfg.port);
                 tracing::warn!("{msg}");
                 *remote.listen_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(msg);
                 if rx.changed().await.is_err() {
@@ -571,7 +571,7 @@ async fn bind_retry(addr: &str) -> std::io::Result<tokio::net::TcpListener> {
 #[derive(Clone, Debug)]
 struct ClientIp(String);
 
-const DESKTOP_ONLY: &str = "Esto solo se puede hacer desde tu ordenador.";
+const DESKTOP_ONLY: &str = "This can only be done from your computer.";
 
 fn json_code(status: StatusCode, code: &str, msg: &str, extra: Value) -> Response {
     let mut v = json!({"ok": false, "error": msg, "code": code});
@@ -590,6 +590,7 @@ pub(crate) fn remote_router(st: AppState, ui_dir: Option<PathBuf>) -> Router {
         .route("/api/sell_all", post(crate::sell_all))
         .route("/api/sell/:id", post(crate::sell))
         .route("/api/risk", post(crate::risk))
+        .route("/api/lang", get(crate::admin::lang_get))
         .route("/api/remote/me", get(me))
         .route("/api/remote/disconnect", post(disconnect))
         .route("/ws", get(remote_ws))
@@ -613,7 +614,7 @@ async fn edge_mw(State(st): State<AppState>, mut req: Request, next: Next) -> Re
     let mut resp = if req.method() == Method::OPTIONS {
         StatusCode::NO_CONTENT.into_response()
     } else if !remote.ip_allowed(&ip) {
-        json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Demasiadas peticiones. Espera un momento.", json!({}))
+        json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Too many requests. Wait a moment.", json!({}))
     } else {
         req.extensions_mut().insert(ClientIp(ip));
         next.run(req).await
@@ -660,7 +661,7 @@ async fn auth_mw(State(st): State<AppState>, req: Request, next: Next) -> Respon
     let is_ws = parts.uri.path() == "/ws";
     let bytes = match to_bytes(body, BODY_LIMIT).await {
         Ok(b) => b,
-        Err(_) => return json_code(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "Petición demasiado grande", json!({})),
+        Err(_) => return json_code(StatusCode::PAYLOAD_TOO_LARGE, "too_large", "Request too large", json!({})),
     };
     let hv = |h: &str| parts.headers.get(h).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     let (device, ts, nonce, sig, target) = if is_ws {
@@ -675,10 +676,10 @@ async fn auth_mw(State(st): State<AppState>, req: Request, next: Next) -> Respon
             parts.headers.insert("x-profito", HeaderValue::from_static("1"));
             next.run(Request::from_parts(parts, Body::from(bytes))).await
         }
-        Err(AuthError::Stale { server_ms }) => json_code(StatusCode::UNAUTHORIZED, "stale", "El reloj del móvil no coincide con el del ordenador", json!({"serverTime": server_ms})),
-        Err(AuthError::Locked) => json_code(StatusCode::TOO_MANY_REQUESTS, "locked", "Demasiados intentos fallidos. Espera un minuto.", json!({})),
-        Err(AuthError::TooMany) => json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Demasiadas peticiones. Espera un momento.", json!({})),
-        Err(AuthError::Unauthorized) => json_code(StatusCode::UNAUTHORIZED, "unauthorized", "Este móvil ya no está conectado. Vuelve a escanear el código en tu ordenador.", json!({})),
+        Err(AuthError::Stale { server_ms }) => json_code(StatusCode::UNAUTHORIZED, "stale", "The phone clock does not match the computer clock", json!({"serverTime": server_ms})),
+        Err(AuthError::Locked) => json_code(StatusCode::TOO_MANY_REQUESTS, "locked", "Too many failed attempts. Wait a minute.", json!({})),
+        Err(AuthError::TooMany) => json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Too many requests. Wait a moment.", json!({})),
+        Err(AuthError::Unauthorized) => json_code(StatusCode::UNAUTHORIZED, "unauthorized", "This phone is no longer connected. Scan the code again on your computer.", json!({})),
     }
 }
 
@@ -705,19 +706,19 @@ struct PairBody {
 async fn pair_handler(State(st): State<AppState>, Extension(ip): Extension<ClientIp>, Json(b): Json<PairBody>) -> Response {
     let r = &st.remote;
     if !r.enabled() {
-        return json_code(StatusCode::SERVICE_UNAVAILABLE, "off", "Conectar móvil está desactivado en el ordenador", json!({}));
+        return json_code(StatusCode::SERVICE_UNAVAILABLE, "off", "Connect phone is switched off on the computer", json!({}));
     }
     match r.pair(&b.name, &b.sk, &b.mac, &ip.0) {
         Ok((id, mac)) => {
             tracing::info!("a phone was paired");
             ok(json!({"ok": true, "deviceId": id, "computer": r.computer(), "mac": mac}))
         }
-        Err(PairError::TooMany) => json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Demasiados intentos. Espera un minuto.", json!({})),
-        Err(PairError::Full) => json_code(StatusCode::CONFLICT, "full", "Ya hay el máximo de móviles conectados. Desconecta alguno en el ordenador.", json!({})),
-        Err(PairError::Expired) => json_code(StatusCode::GONE, "expired", "El código caducó. Genera otro en tu ordenador.", json!({})),
-        Err(PairError::NoPairing) => json_code(StatusCode::GONE, "no_pairing", "No hay ningún código activo. Pulsa Conectar móvil en tu ordenador.", json!({})),
-        Err(PairError::BadInput) => json_code(StatusCode::BAD_REQUEST, "bad_input", "Datos de emparejamiento no válidos", json!({})),
-        Err(PairError::BadMac) => json_code(StatusCode::FORBIDDEN, "bad_code", "Código incorrecto", json!({})),
+        Err(PairError::TooMany) => json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Too many attempts. Wait a minute.", json!({})),
+        Err(PairError::Full) => json_code(StatusCode::CONFLICT, "full", "The maximum number of phones is already connected. Disconnect one on the computer.", json!({})),
+        Err(PairError::Expired) => json_code(StatusCode::GONE, "expired", "The code expired. Make a new one on your computer.", json!({})),
+        Err(PairError::NoPairing) => json_code(StatusCode::GONE, "no_pairing", "There is no active code. Press Connect phone on your computer.", json!({})),
+        Err(PairError::BadInput) => json_code(StatusCode::BAD_REQUEST, "bad_input", "Invalid pairing data", json!({})),
+        Err(PairError::BadMac) => json_code(StatusCode::FORBIDDEN, "bad_code", "Wrong code", json!({})),
     }
 }
 
@@ -737,7 +738,7 @@ async fn remote_ws(State(st): State<AppState>, Extension(d): Extension<DeviceInf
         let mut open = st.remote.ws_open.lock().unwrap_or_else(|e| e.into_inner());
         let n = open.entry(d.id.clone()).or_insert(0);
         if *n >= MAX_WS_PER_DEVICE {
-            return json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Demasiadas conexiones abiertas de este móvil", json!({}));
+            return json_code(StatusCode::TOO_MANY_REQUESTS, "rate_limited", "Too many open connections from this phone", json!({}));
         }
         *n += 1;
     }
@@ -761,7 +762,7 @@ async fn remote_ws(State(st): State<AppState>, Extension(d): Extension<DeviceInf
     })
 }
 
-// ───────────────────────── desktop side: the "Conectar móvil" sheet ─────────────────────────
+// ───────────────────────── desktop side: the "Connect phone" sheet ─────────────────────────
 
 pub(crate) fn desktop_routes() -> Router<AppState> {
     Router::new()
@@ -801,13 +802,13 @@ async fn start_pairing(State(st): State<AppState>, h: HeaderMap) -> Response {
     }
     let r = &st.remote;
     if !r.enabled() {
-        return err(StatusCode::CONFLICT, "Primero activa Conectar móvil");
+        return err(StatusCode::CONFLICT, "Turn on Connect phone first");
     }
     if r.devices().len() >= r.cfg.max_devices {
-        return err(StatusCode::CONFLICT, "Ya hay el máximo de móviles conectados. Desconecta alguno.");
+        return err(StatusCode::CONFLICT, "The maximum number of phones is already connected. Disconnect one.");
     }
     let Some(base) = r.base_url() else {
-        return err(StatusCode::CONFLICT, "Este ordenador no está en ninguna red. Conéctalo al Wi-Fi.");
+        return err(StatusCode::CONFLICT, "This computer is not on any network. Connect it to Wi-Fi.");
     };
     let (token, secs) = r.new_pairing();
     let url = format!("{base}/#p={token}");
@@ -831,7 +832,7 @@ async fn revoke(State(st): State<AppState>, h: HeaderMap, Json(b): Json<RevokeBo
     if st.remote.revoke(&b.id) {
         ok(st.remote.status_json())
     } else {
-        err(StatusCode::NOT_FOUND, "Ese móvil ya no está en la lista")
+        err(StatusCode::NOT_FOUND, "That phone is no longer in the list")
     }
 }
 

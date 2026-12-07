@@ -1,65 +1,65 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="brand/favicon.svg"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="sheets.css"><link rel="stylesheet" href="app-shell.css"><title>Profito</title></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="brand/favicon.svg"><link rel="stylesheet" href="fonts.css"><link rel="stylesheet" href="tokens.css"><link rel="stylesheet" href="components.css"><link rel="stylesheet" href="app.css"><link rel="stylesheet" href="sheets.css"><link rel="stylesheet" href="app-shell.css"><title>Profito</title><script src="i18n.js"></script></head>
 <body>
 <!-- Titlebar: desktop window chrome (Tauri, decorations off). Draggable; hidden in the phone remote layout -->
 <div class="titlebar" id="titlebar" data-tauri-drag-region>
   <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
   <span class="titlebar__t">Profito</span>
-  <button class="phone" id="phone" data-s="off"><i></i><span class="phone__t">Conectar móvil</span></button>
+  <button class="phone" id="phone" data-s="off"><i></i><span class="phone__t" data-i18n="Connect phone">Connect phone</span></button>
 </div>
 
 <!-- AppBar -->
 <header class="appbar">
   <a class="appbar__brand" href="index.html" aria-label="Profito"><img src="brand/logo-white.svg" alt="Profito"></a>
   <div class="appbar__r">
-    <button class="pill" id="pill" aria-label="Control de los agentes" hidden></button>
-    <span class="demo" id="demo" title="Mercado y dinero simulados" hidden>DEMO</span><button class="bal" id="bal" aria-label="Tu dinero"><span class="bal__txt"><span class="bal__val" id="bal-val">0,00 $</span><span class="bal__chg" id="bal-chg"></span></span></button>
-    <button class="avatar avatar--tree avatar--btn" id="avatar" aria-label="Menú" aria-haspopup="menu" aria-expanded="false"><img src="brand/tree-white.svg" alt=""></button>
+    <button class="pill" id="pill" aria-label="Agent control" data-i18n-attr="aria-label" hidden></button>
+    <span class="demo" id="demo" title="Simulated market and money" data-i18n-attr="title" hidden>DEMO</span><button class="bal" id="bal" aria-label="Your money" data-i18n-attr="aria-label"><span class="bal__txt"><span class="bal__val" id="bal-val">$0.00</span><span class="bal__chg" id="bal-chg"></span></span></button>
+    <button class="avatar avatar--tree avatar--btn" id="avatar" aria-label="Menu" data-i18n-attr="aria-label" aria-haspopup="menu" aria-expanded="false"><img src="brand/tree-white.svg" alt=""></button>
   </div>
 </header>
 <div class="menu" id="menu" role="menu" hidden>
-  <button data-go="setup" role="menuitem" hidden>Configurar Profito</button><button data-go="add" role="menuitem">Añadir dinero</button><button data-go="out" role="menuitem">Retirar</button><button data-go="moves" role="menuitem">Movimientos</button><button data-go="wallet" role="menuitem">Tu wallet</button><button data-go="pair" role="menuitem">Conectar móvil</button><button data-go="usage" role="menuitem">Uso</button><button data-go="adv" role="menuitem">Ajustes avanzados</button><hr><button data-go="help" role="menuitem">Ayuda</button>
+  <button data-go="setup" role="menuitem" data-i18n="Set up Profito" hidden>Set up Profito</button><button data-go="add" role="menuitem" data-i18n="Add money">Add money</button><button data-go="out" role="menuitem" data-i18n="Withdraw">Withdraw</button><button data-go="moves" role="menuitem" data-i18n="Transactions">Transactions</button><button data-go="wallet" role="menuitem" data-i18n="Your wallet">Your wallet</button><button data-go="pair" role="menuitem" data-i18n="Connect phone">Connect phone</button><button data-go="usage" role="menuitem" data-i18n="Usage">Usage</button><button data-go="lang" role="menuitem" data-i18n="Language">Language</button><button data-go="adv" role="menuitem" data-i18n="Advanced settings">Advanced settings</button><hr><button data-go="help" role="menuitem" data-i18n="Help">Help</button>
 </div>
 
 <!-- Band: offline / low balance (one at a time) -->
 <div class="band" id="band" hidden></div>
 
-<nav class="mtabs" id="mtabs" role="tablist" aria-label="Vista"><button role="tab" data-t="feed" aria-selected="true">Agentes</button><button role="tab" data-t="data" aria-selected="false">Gráfico</button></nav>
+<nav class="mtabs" id="mtabs" role="tablist" aria-label="View" data-i18n-attr="aria-label"><button role="tab" data-t="feed" aria-selected="true" data-i18n="Agents">Agents</button><button role="tab" data-t="data" aria-selected="false" data-i18n="Chart">Chart</button></nav>
 
 <main class="split" id="split" data-tab="feed">
-  <section class="pane pane--feed" aria-label="Agentes">
+  <section class="pane pane--feed" aria-label="Agents" data-i18n-attr="aria-label">
     <div class="status" id="status"></div>
     <div class="away" id="away" hidden></div>
     <div class="feed" id="feed"></div>
     <div class="empty" id="empty">
       <img src="brand/tree-white.svg" alt="">
-      <h2>Empieza en 2 minutos</h2>
+      <h2 data-i18n="Start in 2 minutes">Start in 2 minutes</h2>
       <ol class="how">
-        <li><b>1</b><span>Un gran trader avisa de una moneda y el Agente de compra compra una parte pequeña.</span></li>
-        <li><b>2</b><span>Los Agentes de venta la vigilan y venden cuando hay ganancia.</span></li>
-        <li><b>3</b><span>Tú eliges el riesgo y puedes Pausar o Vender todo cuando quieras.</span></li>
+        <li><b>1</b><span data-i18n="A big trader calls a coin and the Buyer agent buys a small part.">A big trader calls a coin and the Buyer agent buys a small part.</span></li>
+        <li><b>2</b><span data-i18n="The Seller agents watch it and sell when there is a profit.">The Seller agents watch it and sell when there is a profit.</span></li>
+        <li><b>3</b><span data-i18n="You choose the risk and can Pause or Sell all whenever you want.">You choose the risk and can Pause or Sell all whenever you want.</span></li>
       </ol>
-      <button class="btn btn--primary btn--lg" id="activate">Configurar Profito</button>
+      <button class="btn btn--primary btn--lg" id="activate" data-i18n="Set up Profito">Set up Profito</button>
     </div>
   </section>
-  <section class="pane pane--data" aria-label="Dinero">
+  <section class="pane pane--data" aria-label="Money" data-i18n-attr="aria-label">
     <button class="stats" id="stats"></button>
     <div class="pchart" id="chart"></div>
-    <div class="ghost" id="ghost"><svg viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 140 L60 132 L110 138 L170 110 L230 118 L290 84 L340 92 L400 60" fill="none" stroke="#2a2945" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span>Tu dinero aparecerá aquí</span></div>
+    <div class="ghost" id="ghost"><svg viewBox="0 0 400 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 140 L60 132 L110 138 L170 110 L230 118 L290 84 L340 92 L400 60" fill="none" stroke="#2a2945" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span data-i18n="Your money will show up here">Your money will show up here</span></div>
     <div class="lists">
-      <div class="tabs" id="tabs" role="tablist"><button role="tab" data-t="closed" aria-selected="true">Cerradas<i id="n-closed">0</i></button><button role="tab" data-t="open" aria-selected="false">Abiertas<i id="n-open">0</i></button></div>
+      <div class="tabs" id="tabs" role="tablist"><button role="tab" data-t="closed" aria-selected="true"><span data-i18n="Closed">Closed</span><i id="n-closed">0</i></button><button role="tab" data-t="open" aria-selected="false"><span data-i18n="Open">Open</span><i id="n-open">0</i></button></div>
       <div class="list" id="list"></div>
     </div>
   </section>
 </main>
 
-<!-- ControlBar: Pausar / Vender todo (fixed; bottom of the agents pane on desktop, full width on mobile) -->
+<!-- ControlBar: Pause / Sell all (fixed; bottom of the agents pane on desktop, full width on mobile) -->
 <div class="controls" id="controls" hidden></div>
-<footer class="note"><span>La IA puede equivocarse a veces. <b id="modetxt">Modo papel: dinero simulado.</b></span><span class="note__r"><span>v0.2.1</span><a href="https://github.com/uor6780/profito" target="_blank" rel="noopener"><span class="gh-long">Código abierto · </span>GitHub</a></span></footer>
+<footer class="note"><span><span data-i18n="The AI can make mistakes sometimes.">The AI can make mistakes sometimes.</span> <b id="modetxt" data-i18n="Paper mode: simulated money.">Paper mode: simulated money.</b></span><span class="note__r"><span>v0.2.3</span><a href="https://github.com/uor6780/profito" target="_blank" rel="noopener"><span class="gh-long"><span data-i18n="Open source">Open source</span> · </span>GitHub</a></span></footer>
 <!-- UpdateToast -->
-<div class="update" id="update" role="status" hidden><div><b>Actualización disponible</b><small>v0.9.3 · mejor detección de estafas</small></div><button class="btn btn--secondary btn--sm" id="update-later">Luego</button><button class="btn btn--primary btn--sm" id="update-go">Reiniciar y actualizar</button></div>
+<div class="update" id="update" role="status" hidden><div><b data-i18n="Update available">Update available</b><small>v0.9.3 · <span data-i18n="better scam detection">better scam detection</span></small></div><button class="btn btn--secondary btn--sm" id="update-later" data-i18n="Later">Later</button><button class="btn btn--primary btn--sm" id="update-go" data-i18n="Restart and update">Restart and update</button></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="vendor/lightweight-charts.standalone.production.js"></script>
-<script src="chart.js"></script><script src="data.js"></script><script src="remote.js"></script><script src="engine.js"></script><script src="core.js"></script><script src="views.js"></script><script src="sheets.js"></script><script src="sheets-setup.js"></script><script src="sheets-app.js"></script><script src="sheets-money.js"></script><script src="sheets-m3.js"></script><script src="sheets-remote.js"></script><script src="app.js"></script>
+<script src="chart.js"></script><script src="data.js"></script><script src="remote.js"></script><script src="engine.js"></script><script src="core.js"></script><script src="views.js"></script><script src="sheets.js"></script><script src="sheets-app.js"></script><script src="sheets-money.js"></script><script src="sheets-m3.js"></script><script src="sheets-remote.js"></script><script src="app.js"></script>
 </body></html>

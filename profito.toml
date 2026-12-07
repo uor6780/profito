@@ -1,4 +1,4 @@
-# Profito settings. Paper mode (simulated money) is the default; real money is switched on only from the app (Ajustes avanzados).
+# Profito settings. Paper mode (simulated money) is the default; real money is switched on only from the app (Advanced settings).
 # Every key is optional; the values below are the defaults. Validate by starting `profito`.
 
 [paper]
@@ -9,8 +9,9 @@ stale_exit_penalty_pct = 0.20  # paper: a coin that vanished is marked at its la
 impact_factor = 1.0          # extra slippage = impact_factor * order size / pool liquidity
 
 [risk]
-level = "medio"              # suave = 10 % of your total per buy · medio = 20 % · fuerte = 30 %
-# max_coins = 4              # default by level: suave 5 · medio 4 · fuerte 3
+level = "medium"             # mild = 10 % of your total per buy · medium = 20 % · strong = 30 % · custom = your own numbers (custom_pct)
+# custom_pct = 0.20          # level = "custom": share of your total money per buy, 0.01 to 1.0 (1 % to 100 %). Also set from the app (Control).
+# max_coins = 4              # default by level: mild 5 · medium 4 · strong 3 (custom: 4). Optional override at any level.
 # daily_stop_pct = 0.10      # default by level: 5 % · 10 % · 15 %. Buys stop for the day below this.
 take_profit_pct = 0.12       # sell when the price is 12 % above the entry price
 # stop_loss_pct = 0.07       # default by level: 5 % · 7 % · 10 % below the entry price
@@ -63,7 +64,7 @@ entry_delay_max_secs = 4.0   # random wait 0..4 s before buying
 size_jitter_pct = 0.15       # each buy is 85..100 % of the planned size (never above your risk level)
 
 [usage]
-# monthly_cap_usd = 5.0               # at the cap the AI pauses and the fixed rule decides. The app's "Uso" sheet can set it too (it wins)
+# monthly_cap_usd = 5.0               # at the cap the AI pauses and the fixed rule decides. The app's "Usage" sheet can set it too (it wins)
 # rpc_usd_per_million_calls = 0.0     # your paid RPC price, to turn the call counter into dollars (0 = count only)
 
 [typesafe]                   # the API key is NEVER stored here: paste it in the app (keychain) or export TYPESAFE_API_KEY=...
@@ -77,6 +78,9 @@ api_key_env = "TYPESAFE_API_KEY"
 timeout_secs = 8
 max_rug_prob = 0.35          # skip the buy if the AI puts the scam chance above this
 min_momentum = 0.5           # ...or its momentum score (0..1) is below this
+
+[ui]
+language = "en"              # the app language: "en" (default, whatever your system language is) or any file in ui/i18n (es, ...). Also set from the app (Advanced settings > Language).
 
 [server]
 host = "127.0.0.1"           # loopback only
@@ -112,12 +116,12 @@ port = 8787
 
 [remote]
 # Phone as a remote (iPhone + Android, no Profito servers). Nothing listens on your network until you switch on
-# "Conectar móvil" in the app (menu > the phone icon). Pairing = scan a QR; see docs/REMOTO.md and SECURITY.md.
+# "Connect phone" in the app (menu > the phone icon). Pairing = scan a QR; see docs/REMOTE.md and SECURITY.md.
 # enabled = false              # true = start the phone listener at launch (headless / VPS)
 # port = 8788                  # the phone listener (the desktop UI stays on server.port, loopback only)
 # bind = "0.0.0.0"             # which interface the phone listener uses
 # public_url = "https://profito.example.com"   # what phones should open, when the LAN address is not it (VPS, Tailscale, tunnel)
 # pairing_secs = 120           # how long a pairing QR is valid
 # max_devices = 5
-# computer_name = "Mi ordenador"   # shown on the phone as "Conectado a ..."
+# computer_name = "My computer"   # shown on the phone as "Conectado a ..."
 # client_ip_header = "cf-connecting-ip"   # behind a Cloudflare Tunnel / reverse proxy on this machine: where the real client address is

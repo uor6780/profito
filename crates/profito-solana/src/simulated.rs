@@ -138,7 +138,7 @@ fn step_once(i: &mut Inner, rug_prob: f64) {
 #[async_trait]
 impl MarketData for SimulatedMarket {
     fn name(&self) -> &str {
-        "Simulado"
+        "Simulated"
     }
     async fn quotes(&self, mints: &[String]) -> Result<Vec<Quote>> {
         self.catch_up();

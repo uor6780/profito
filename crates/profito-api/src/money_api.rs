@@ -15,9 +15,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 /// The text the user must accept to turn on real money.
-pub const LIVE_CONFIRM: &str = "DINERO REAL";
+pub const LIVE_CONFIRM: &str = "REAL MONEY";
 /// The text the user must accept to see the recovery phrase.
-pub const REVEAL_ACK: &str = "MOSTRAR FRASE";
+pub const REVEAL_ACK: &str = "SHOW PHRASE";
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -213,8 +213,8 @@ fn history(st: &AppState) -> Vec<Value> {
     let mode = st.engine.hub().mode().key();
     let mut items: Vec<Value> = vec![];
     for t in st.svc.store.trades(mode, 500).unwrap_or_default() {
-        items.push(json!({"id": format!("PF-{}", 31000 + t.id), "k": "op", "coin": t.coin, "title": format!("Venta {}", t.coin.symbol), "sub": "Venta", "amt": t.proceeds, "fee": 0.0, "ts": t.closed_at, "st": "ok", "sig": t.sell_tx, "trade": t, "side": "sell"}));
-        items.push(json!({"id": format!("PB-{}", 31000 + t.id), "k": "op", "coin": t.coin, "title": format!("Compra {}", t.coin.symbol), "sub": "Compra", "amt": -t.cost, "fee": 0.0, "ts": t.opened_at, "st": "ok", "sig": t.buy_tx, "side": "buy"}));
+        items.push(json!({"id": format!("PF-{}", 31000 + t.id), "k": "op", "coin": t.coin, "title": format!("Sell {}", t.coin.symbol), "sub": "Sell", "amt": t.proceeds, "fee": 0.0, "ts": t.closed_at, "st": "ok", "sig": t.sell_tx, "trade": t, "side": "sell"}));
+        items.push(json!({"id": format!("PB-{}", 31000 + t.id), "k": "op", "coin": t.coin, "title": format!("Buy {}", t.coin.symbol), "sub": "Buy", "amt": -t.cost, "fee": 0.0, "ts": t.opened_at, "st": "ok", "sig": t.buy_tx, "side": "buy"}));
     }
     for m in st.svc.store.movements(mode, 500).unwrap_or_default() {
         items.push(movement_json(&m));
@@ -235,7 +235,7 @@ async fn movements_csv(State(st): State<AppState>) -> Response {
         let q = |v: &Value| format!("\"{}\"", v.as_str().unwrap_or("").replace('"', "'"));
         out.push_str(&format!("{},{},{},{:.2},{},{}\n", iso(ts), i["k"].as_str().unwrap_or(""), q(&i["title"]), i["amt"].as_f64().unwrap_or(0.0), i["st"].as_str().unwrap_or(""), i["sig"].as_str().unwrap_or("")));
     }
-    ([(header::CONTENT_TYPE, "text/csv; charset=utf-8"), (header::CONTENT_DISPOSITION, "attachment; filename=\"profito-movimientos.csv\"")], out).into_response()
+    ([(header::CONTENT_TYPE, "text/csv; charset=utf-8"), (header::CONTENT_DISPOSITION, "attachment; filename=\"profito-activity.csv\"")], out).into_response()
 }
 /// UTC `YYYY-MM-DD HH:MM:SS` from epoch milliseconds (civil-from-days, no date crate needed).
 fn iso(ms: u64) -> String {
@@ -323,15 +323,15 @@ async fn set_mode(State(st): State<AppState>, h: HeaderMap, Json(b): Json<ModeBo
                 return err(StatusCode::BAD_REQUEST, "real money needs the explicit confirmation");
             }
             if st.svc.wallet.active().is_none() {
-                return err(StatusCode::CONFLICT, "Crea o desbloquea tu wallet antes de usar dinero real");
+                return err(StatusCode::CONFLICT, "Create or unlock your wallet before using real money");
             }
             if let Err(e) = st.svc.balances(true).await {
-                return err(StatusCode::BAD_GATEWAY, format!("No se puede leer tu wallet en Solana ({e}). Revisa el endpoint RPC."));
+                return err(StatusCode::BAD_GATEWAY, format!("Could not read your wallet on Solana ({e}). Check the RPC endpoint."));
             }
         }
         Mode::Paper => {
             if current == Mode::Live && !st.engine.hub().positions().is_empty() {
-                return err(StatusCode::CONFLICT, "Vende tus monedas abiertas antes de volver al modo papel: los agentes dejarían de vigilarlas.");
+                return err(StatusCode::CONFLICT, "Sell your open coins before going back to paper mode: the agents would stop watching them.");
             }
         }
     }

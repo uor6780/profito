@@ -4,7 +4,7 @@
 mod callers;
 mod manager;
 pub use callers::{demo_callers, is_solana_address, Caller, CallersFile, CALLERS_HEADER};
-pub use manager::{apply_patch, ConfigManager, Patch, Val};
+pub use manager::{apply_patch, ConfigManager, Patch, RiskChoice, Val};
 
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -19,64 +19,87 @@ pub enum ConfigError {
     Invalid(String),
 }
 
-/// How much of the total each buy uses. Suave 10 %, Medio 20 %, Fuerte 30 %.
+/// How much of the total each buy uses. Mild 10 %, Medium 20 %, Strong 30 %, or Custom (`risk.custom_pct`, 1..=100 %).
+/// The old Spanish names (suave / medio / fuerte) are still read from `profito.toml` and from saved state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum RiskLevel {
-    Suave,
+    #[serde(alias = "suave")]
+    Mild,
     #[default]
-    Medio,
-    Fuerte,
+    #[serde(alias = "medio")]
+    Medium,
+    #[serde(alias = "fuerte")]
+    Strong,
+    Custom,
 }
 
+/// The three quick picks. `Custom` is the user's own number and is not in this list.
+pub const CUSTOM_PCT_MIN: f64 = 0.01;
+pub const CUSTOM_PCT_MAX: f64 = 1.0;
+pub const CUSTOM_PCT_DEFAULT: f64 = 0.20;
+pub const MAX_COINS_LIMIT: u32 = 50;
+
 impl RiskLevel {
-    pub const ALL: [RiskLevel; 3] = [RiskLevel::Suave, RiskLevel::Medio, RiskLevel::Fuerte];
+    /// The quick picks, in display order.
+    pub const PRESETS: [RiskLevel; 3] = [RiskLevel::Mild, RiskLevel::Medium, RiskLevel::Strong];
+    pub const ALL: [RiskLevel; 4] = [RiskLevel::Mild, RiskLevel::Medium, RiskLevel::Strong, RiskLevel::Custom];
     pub fn key(self) -> &'static str {
         match self {
-            RiskLevel::Suave => "suave",
-            RiskLevel::Medio => "medio",
-            RiskLevel::Fuerte => "fuerte",
+            RiskLevel::Mild => "mild",
+            RiskLevel::Medium => "medium",
+            RiskLevel::Strong => "strong",
+            RiskLevel::Custom => "custom",
         }
     }
     pub fn name(self) -> &'static str {
         match self {
-            RiskLevel::Suave => "Suave",
-            RiskLevel::Medio => "Medio",
-            RiskLevel::Fuerte => "Fuerte",
+            RiskLevel::Mild => "Mild",
+            RiskLevel::Medium => "Medium",
+            RiskLevel::Strong => "Strong",
+            RiskLevel::Custom => "Custom",
         }
     }
+    /// English keys, plus the old Spanish ones (suave / medio / fuerte).
     pub fn from_key(s: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|r| r.key().eq_ignore_ascii_case(s))
+        let s = s.trim().to_ascii_lowercase();
+        match s.as_str() {
+            "mild" | "suave" => Some(RiskLevel::Mild),
+            "medium" | "medio" => Some(RiskLevel::Medium),
+            "strong" | "fuerte" => Some(RiskLevel::Strong),
+            "custom" => Some(RiskLevel::Custom),
+            _ => None,
+        }
     }
-    /// Fraction of total equity used per buy.
+    /// Fraction of total equity per buy for a preset. `Custom` has no fixed value: use [`Config::buy_pct`].
     pub fn pct(self) -> f64 {
         match self {
-            RiskLevel::Suave => 0.10,
-            RiskLevel::Medio => 0.20,
-            RiskLevel::Fuerte => 0.30,
+            RiskLevel::Mild => 0.10,
+            RiskLevel::Medium | RiskLevel::Custom => CUSTOM_PCT_DEFAULT,
+            RiskLevel::Strong => 0.30,
         }
     }
     pub fn default_max_coins(self) -> u32 {
         match self {
-            RiskLevel::Suave => 5,
-            RiskLevel::Medio => 4,
-            RiskLevel::Fuerte => 3,
+            RiskLevel::Mild => 5,
+            RiskLevel::Medium | RiskLevel::Custom => 4,
+            RiskLevel::Strong => 3,
         }
     }
     /// Daily stop (fraction of start-of-day equity) when not set explicitly.
     pub fn default_daily_stop(self) -> f64 {
         match self {
-            RiskLevel::Suave => 0.05,
-            RiskLevel::Medio => 0.10,
-            RiskLevel::Fuerte => 0.15,
+            RiskLevel::Mild => 0.05,
+            RiskLevel::Medium | RiskLevel::Custom => 0.10,
+            RiskLevel::Strong => 0.15,
         }
     }
     /// Per-coin stop loss (price move since entry) when not set explicitly.
     pub fn default_stop_loss(self) -> f64 {
         match self {
-            RiskLevel::Suave => 0.05,
-            RiskLevel::Medio => 0.07,
-            RiskLevel::Fuerte => 0.10,
+            RiskLevel::Mild => 0.05,
+            RiskLevel::Medium | RiskLevel::Custom => 0.07,
+            RiskLevel::Strong => 0.10,
         }
     }
 }
@@ -104,6 +127,8 @@ impl Default for PaperCfg {
 #[serde(default)]
 pub struct RiskCfg {
     pub level: RiskLevel,
+    /// Share of your total used per buy when `level = "custom"` (0.01..=1.0). Ignored for the quick picks.
+    pub custom_pct: f64,
     /// Max coins held at once. Default depends on the level.
     pub max_coins: Option<u32>,
     /// Buys stop for the day when total falls this fraction below the start of the day. Default depends on the level.
@@ -127,7 +152,8 @@ pub struct RiskCfg {
 impl Default for RiskCfg {
     fn default() -> Self {
         Self {
-            level: RiskLevel::Medio,
+            level: RiskLevel::Medium,
+            custom_pct: CUSTOM_PCT_DEFAULT,
             max_coins: None,
             daily_stop_pct: None,
             take_profit_pct: 0.12,
@@ -329,11 +355,11 @@ impl Default for ServerCfg {
     }
 }
 
-/// Phone remote (M5). Off by default: nothing listens on the network until the user enables "Conectar móvil".
+/// Phone remote (M5). Off by default: nothing listens on the network until the user enables "Connect phone".
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct RemoteCfg {
-    /// Start the phone-remote listener at launch (the app's "Conectar móvil" switch is remembered separately).
+    /// Start the phone-remote listener at launch (the app's "Connect phone" switch is remembered separately).
     pub enabled: bool,
     /// Port of the remote listener (the loopback UI keeps `server.port`).
     pub port: u16,
@@ -451,7 +477,7 @@ pub struct StorageCfg {
     pub data_dir: Option<String>,
 }
 
-/// "Añadir dinero": an external on-ramp opened in the browser (no embedded widget, no partner account, no KYB).
+/// "Add money": an external on-ramp opened in the browser (no embedded widget, no partner account, no KYB).
 /// `{address}` is replaced by your wallet address (public). Change it to any provider you prefer.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -464,9 +490,28 @@ impl Default for FundingCfg {
     }
 }
 
+/// Look and wording of the app.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct UiCfg {
+    /// Language code of a file in `ui/i18n/` (en, es, ...). English is the default whatever the system language is.
+    pub language: String,
+}
+impl Default for UiCfg {
+    fn default() -> Self {
+        Self { language: "en".into() }
+    }
+}
+/// True for codes like `en`, `es`, `pt-BR`: a file name in `ui/i18n/`, never a path.
+pub fn is_language_code(c: &str) -> bool {
+    let (a, b) = c.split_once('-').map_or((c, None), |(a, b)| (a, Some(b)));
+    (2..=3).contains(&a.len()) && a.bytes().all(|x| x.is_ascii_lowercase()) && b.map_or(true, |b| (2..=8).contains(&b.len()) && b.bytes().all(|x| x.is_ascii_alphanumeric()))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(default)]
 pub struct Config {
+    pub ui: UiCfg,
     pub paper: PaperCfg,
     pub risk: RiskCfg,
     pub rug: RugCfg,
@@ -508,13 +553,15 @@ impl Config {
         if self.remote.max_devices == 0 || self.remote.max_devices > 20 { return bad("remote.max_devices must be between 1 and 20"); }
         if self.remote.bind.parse::<std::net::IpAddr>().is_err() { return bad("remote.bind must be an IP address such as 0.0.0.0"); }
         if let Some(u) = &self.remote.public_url { if !(u.starts_with("http://") || u.starts_with("https://")) { return bad("remote.public_url must start with http:// or https://"); } }
+        if !is_language_code(&self.ui.language) { return bad("ui.language must be a language code such as en or es"); }
         let frac = |x: f64| x > 0.0 && x <= 1.0;
         if self.paper.starting_cash_usd <= 0.0 { return bad("paper.starting_cash_usd must be > 0"); }
         if !(0.0..=2000.0).contains(&self.paper.fee_bps) || !(0.0..=5000.0).contains(&self.paper.slippage_bps) { return bad("paper.fee_bps / slippage_bps out of range"); }
         if !frac(self.risk.take_profit_pct) { return bad("risk.take_profit_pct must be in (0, 1]"); }
         if let Some(s) = self.risk.stop_loss_pct { if !frac(s) { return bad("risk.stop_loss_pct must be in (0, 1]"); } }
         if let Some(s) = self.risk.daily_stop_pct { if !frac(s) { return bad("risk.daily_stop_pct must be in (0, 1]"); } }
-        if self.risk.max_coins == Some(0) { return bad("risk.max_coins must be >= 1"); }
+        if self.risk.max_coins.is_some_and(|m| m == 0 || m > MAX_COINS_LIMIT) { return bad("risk.max_coins must be 1..=50"); }
+        if !(CUSTOM_PCT_MIN..=CUSTOM_PCT_MAX).contains(&self.risk.custom_pct) { return bad("risk.custom_pct must be between 0.01 (1 %) and 1.0 (100 %)"); }
         if !frac(self.risk.trailing_pct) || !frac(self.risk.trailing_arm_pct) { return bad("risk.trailing_* must be in (0, 1]"); }
         if !frac(self.rug.drop_pct) || !frac(self.rug.liquidity_drop_pct) { return bad("rug.* must be in (0, 1]"); }
         if self.market.poll_ms < 250 { return bad("market.poll_ms must be >= 250 (free APIs rate-limit)"); }
@@ -541,6 +588,10 @@ impl Config {
         if !(5..=300).contains(&l.confirm_timeout_secs) { return bad("live.confirm_timeout_secs must be 5..=300"); }
         if !self.solana.rpc_url.starts_with("https://") && !self.solana.rpc_url.starts_with("http://127.0.0.1") && !self.solana.rpc_url.starts_with("http://localhost") { return bad("solana.rpc_url must be https (or a localhost URL)"); }
         Ok(())
+    }
+    /// Fraction of your total spent on one buy: the quick pick's value, or `risk.custom_pct` for Custom.
+    pub fn buy_pct(&self, level: RiskLevel) -> f64 {
+        if level == RiskLevel::Custom { self.risk.custom_pct } else { level.pct() }
     }
     pub fn max_coins(&self, level: RiskLevel) -> u32 {
         self.risk.max_coins.unwrap_or_else(|| level.default_max_coins())
@@ -572,19 +623,95 @@ mod tests {
 
     #[test]
     fn risk_levels_are_10_20_30() {
-        assert_eq!(RiskLevel::Suave.pct(), 0.10);
-        assert_eq!(RiskLevel::Medio.pct(), 0.20);
-        assert_eq!(RiskLevel::Fuerte.pct(), 0.30);
-        assert_eq!(RiskLevel::from_key("FUERTE"), Some(RiskLevel::Fuerte));
-        assert_eq!(RiskLevel::from_key("loco"), None);
+        assert_eq!(RiskLevel::Mild.pct(), 0.10);
+        assert_eq!(RiskLevel::Medium.pct(), 0.20);
+        assert_eq!(RiskLevel::Strong.pct(), 0.30);
+        assert_eq!(RiskLevel::from_key("STRONG"), Some(RiskLevel::Strong));
+        assert_eq!(RiskLevel::from_key("wild"), None);
+    }
+
+    #[test]
+    fn custom_risk_is_read_and_validated() {
+        let c = Config::parse("[risk]\nlevel='custom'\ncustom_pct=0.35\nmax_coins=8\ndaily_stop_pct=0.2\nstop_loss_pct=0.12\ntake_profit_pct=0.3\n", "t").unwrap();
+        assert_eq!(c.risk.level, RiskLevel::Custom);
+        assert_eq!(c.buy_pct(RiskLevel::Custom), 0.35);
+        assert_eq!((c.max_coins(RiskLevel::Custom), c.daily_stop(RiskLevel::Custom), c.stop_loss(RiskLevel::Custom)), (8, 0.2, 0.12));
+        // the quick picks never use custom_pct
+        assert_eq!(c.buy_pct(RiskLevel::Strong), 0.30);
+        // defaults of Custom = the Medium numbers, custom_pct defaults to 20 %
+        let d = Config::default();
+        assert_eq!(d.buy_pct(RiskLevel::Custom), 0.20);
+        assert_eq!((d.max_coins(RiskLevel::Custom), d.daily_stop(RiskLevel::Custom), d.stop_loss(RiskLevel::Custom)), (4, 0.10, 0.07));
+        for bad in ["[risk]\ncustom_pct=0\n", "[risk]\ncustom_pct=0.005\n", "[risk]\ncustom_pct=1.01\n", "[risk]\nmax_coins=51\n", "[risk]\nmax_coins=0\n", "[risk]\ndaily_stop_pct=1.5\n", "[risk]\nstop_loss_pct=0\n", "[risk]\ntake_profit_pct=2\n"] {
+            assert!(Config::parse(bad, "t").is_err(), "{bad}");
+        }
+        assert!(Config::parse("[risk]\ncustom_pct=1.0\nmax_coins=50\n", "t").is_ok(), "the edges are allowed");
+    }
+
+    #[test]
+    fn old_spanish_level_names_still_work() {
+        for (old, new) in [("suave", RiskLevel::Mild), ("medio", RiskLevel::Medium), ("fuerte", RiskLevel::Strong)] {
+            assert_eq!(Config::parse(&format!("[risk]\nlevel='{old}'\n"), "t").unwrap().risk.level, new);
+            assert_eq!(RiskLevel::from_key(old), Some(new));
+        }
+        assert_eq!(RiskLevel::from_key("Custom"), Some(RiskLevel::Custom));
+        assert_eq!(RiskLevel::Strong.key(), "strong");
+    }
+
+    #[test]
+    fn a_risk_choice_writes_the_right_settings_and_preset_to_custom_round_trips() {
+        let apply = |text: &str, ch: &RiskChoice| { ch.validate().unwrap(); apply_patch(text, &ch.patch()).unwrap() };
+        // Custom: every number lands in the file and parses back
+        let custom = RiskChoice { level: Some(RiskLevel::Custom), pct: Some(0.33), max_coins: Some(6), daily_stop_pct: Some(0.08), stop_loss_pct: Some(0.09), take_profit_pct: Some(0.25) };
+        let t = apply("# keep me\n[risk]\nlevel='medium'\n", &custom);
+        assert!(t.contains("# keep me"), "comments survive");
+        let c = Config::parse(&t, "t").unwrap();
+        assert_eq!((c.risk.level, c.buy_pct(c.risk.level), c.max_coins(c.risk.level), c.daily_stop(c.risk.level), c.stop_loss(c.risk.level), c.risk.take_profit_pct), (RiskLevel::Custom, 0.33, 6, 0.08, 0.09, 0.25));
+        // back to a quick pick: the custom overrides are cleared, the pick's own numbers apply, custom_pct stays for later
+        let t2 = apply(&t, &RiskChoice { level: Some(RiskLevel::Mild), ..Default::default() });
+        let c = Config::parse(&t2, "t").unwrap();
+        assert_eq!((c.risk.level, c.buy_pct(c.risk.level), c.max_coins(c.risk.level), c.daily_stop(c.risk.level), c.stop_loss(c.risk.level)), (RiskLevel::Mild, 0.10, 5, 0.05, 0.05));
+        assert_eq!(c.risk.custom_pct, 0.33, "the custom number is remembered");
+        // preset -> custom: starting from a preset's numbers and changing one of them
+        let from_preset = RiskChoice { level: Some(RiskLevel::Custom), pct: Some(RiskLevel::Strong.pct()), max_coins: Some(RiskLevel::Strong.default_max_coins()), daily_stop_pct: Some(RiskLevel::Strong.default_daily_stop()), stop_loss_pct: Some(0.04), take_profit_pct: None };
+        let c = Config::parse(&apply(&t2, &from_preset), "t").unwrap();
+        assert_eq!((c.buy_pct(c.risk.level), c.max_coins(c.risk.level), c.daily_stop(c.risk.level), c.stop_loss(c.risk.level)), (0.30, 3, 0.15, 0.04));
+        // a number left out of Custom goes back to its default
+        let c = Config::parse(&apply(&t, &RiskChoice { level: Some(RiskLevel::Custom), pct: Some(0.5), ..Default::default() }), "t").unwrap();
+        assert_eq!((c.buy_pct(c.risk.level), c.max_coins(c.risk.level), c.stop_loss(c.risk.level)), (0.5, 4, 0.07));
+    }
+
+    #[test]
+    fn a_risk_choice_is_range_checked() {
+        let ch = |f: fn(&mut RiskChoice)| { let mut c = RiskChoice { level: Some(RiskLevel::Custom), pct: Some(0.2), ..Default::default() }; f(&mut c); c.validate() };
+        assert!(ch(|_| {}).is_ok());
+        assert!(ch(|c| c.pct = Some(0.0)).is_err());
+        assert!(ch(|c| c.pct = Some(1.5)).is_err());
+        assert!(ch(|c| c.pct = Some(f64::NAN)).is_err());
+        assert!(ch(|c| c.max_coins = Some(0)).is_err());
+        assert!(ch(|c| c.max_coins = Some(51)).is_err());
+        assert!(ch(|c| c.daily_stop_pct = Some(0.0)).is_err());
+        assert!(ch(|c| c.stop_loss_pct = Some(2.0)).is_err());
+        assert!(ch(|c| c.take_profit_pct = Some(-0.1)).is_err());
+        assert!(ch(|c| { c.pct = Some(1.0); c.max_coins = Some(50); c.daily_stop_pct = Some(1.0) }).is_ok());
+    }
+
+    #[test]
+    fn the_language_defaults_to_english_and_is_validated() {
+        assert_eq!(Config::default().ui.language, "en");
+        assert_eq!(Config::parse("[ui]\nlanguage='es'\n", "t").unwrap().ui.language, "es");
+        assert!(Config::parse("[ui]\nlanguage='pt-BR'\n", "t").is_ok());
+        for bad in ["", "EN", "english", "../x", "es/x", "e", "es-"] {
+            assert!(Config::parse(&format!("[ui]\nlanguage='{bad}'\n"), "t").is_err(), "{bad}");
+        }
     }
 
     #[test]
     fn empty_file_gives_defaults_and_validates() {
         let c = Config::parse("", "test").unwrap();
-        assert_eq!(c.risk.level, RiskLevel::Medio);
+        assert_eq!(c.risk.level, RiskLevel::Medium);
         assert_eq!(c.max_coins(c.risk.level), 4);
-        assert_eq!(c.daily_stop(RiskLevel::Fuerte), 0.15);
+        assert_eq!(c.daily_stop(RiskLevel::Strong), 0.15);
         assert_eq!(c.callouts.source, CalloutKind::Wallets, "real callouts are the default");
         assert!(c.antirug.enabled && c.diversity.enabled);
     }
@@ -602,9 +729,9 @@ mod tests {
     #[test]
     fn overrides_win_over_level_defaults() {
         let c = Config::parse("[risk]\nlevel='fuerte'\nmax_coins=7\ndaily_stop_pct=0.02\n", "t").unwrap();
-        assert_eq!(c.risk.level, RiskLevel::Fuerte);
-        assert_eq!(c.max_coins(RiskLevel::Fuerte), 7);
-        assert_eq!(c.daily_stop(RiskLevel::Fuerte), 0.02);
+        assert_eq!(c.risk.level, RiskLevel::Strong);
+        assert_eq!(c.max_coins(RiskLevel::Strong), 7);
+        assert_eq!(c.daily_stop(RiskLevel::Strong), 0.02);
     }
 
     #[test]

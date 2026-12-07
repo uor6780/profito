@@ -42,10 +42,10 @@ pub fn rug_signal(p: &Position, rug: &RugCfg, now: Ms) -> Option<String> {
     let last = recent.last()?;
     if hi_price > 0.0 && 1.0 - last.price / hi_price >= rug.drop_pct {
         let secs = last.ts.saturating_sub(recent.iter().find(|s| s.price == hi_price)?.ts) / 1000;
-        return Some(format!("El fondo cae {} % en {} s · salida de seguridad", pct(1.0 - last.price / hi_price), secs.max(1)));
+        return Some(format!("The coin drops {} % in {} s · safety exit", pct(1.0 - last.price / hi_price), secs.max(1)));
     }
     if hi_liq > 0.0 && 1.0 - last.liquidity / hi_liq >= rug.liquidity_drop_pct {
-        return Some(format!("La liquidez cae {} %: posible retirada · salida de seguridad", pct(1.0 - last.liquidity / hi_liq)));
+        return Some(format!("Liquidity drops {} %: possible pull · safety exit", pct(1.0 - last.liquidity / hi_liq)));
     }
     None
 }
@@ -56,66 +56,66 @@ pub fn decide_exit(p: &Position, x: &ExitCfg, now: Ms) -> Option<(SellReason, St
     // The data source stopped showing this coin (delisted, rug that wiped the pool, API gap): every other rule
     // would be judging an old price, so the only sensible move is to try to leave.
     if p.seen_ms > 0 && now.saturating_sub(p.seen_ms) >= x.stale_ms {
-        return Some((SellReason::Stale, format!("Sin precio nuevo desde hace {} min · intenta salir", (now - p.seen_ms) / 60_000)));
+        return Some((SellReason::Stale, format!("No new price for {} min · trying to exit", (now - p.seen_ms) / 60_000)));
     }
     if let Some(t) = rug_signal(p, &x.rug, now) {
         return Some((SellReason::Rug, t));
     }
     let mv = p.move_pct();
     if mv <= -x.stop_loss {
-        return Some((SellReason::StopLoss, format!("Cae {} % desde la compra · corta la pérdida", pct(-mv))));
+        return Some((SellReason::StopLoss, format!("Down {} % since the buy · cutting the loss", pct(-mv))));
     }
     if mv >= x.take_profit {
-        return Some((SellReason::TakeProfit, format!("Llegó al objetivo · {}", net_outcome(p.pnl))));
+        return Some((SellReason::TakeProfit, format!("Reached the target · {}", net_outcome(p.pnl))));
     }
     if p.peak_move_pct() >= x.trailing_arm && p.peak_price > 0.0 && p.last_price <= p.peak_price * (1.0 - x.trailing) {
-        return Some((SellReason::TrailingStop, format!("Retrocede {} % desde su máximo · {}", pct(x.trailing), net_outcome(p.pnl))));
+        return Some((SellReason::TrailingStop, format!("Down {} % from its peak · {}", pct(x.trailing), net_outcome(p.pnl))));
     }
     if p.age_ms(now) >= x.max_hold_ms {
-        return Some((SellReason::Timeout, format!("{} min sin despegar · libera el dinero", x.max_hold_ms / 60_000)));
+        return Some((SellReason::Timeout, format!("{} min going nowhere · frees the money", x.max_hold_ms / 60_000)));
     }
     None
 }
 
-/// What the sale leaves you with, net of fees and slippage, in words that match the sign: a win "asegura +4,2 %",
-/// a net loss (fees can turn a small gain into one) "sale con pérdida de 1,5 %", never "asegura -1,5 %".
+/// What the sale leaves you with, net of fees and slippage, in words that match the sign: a win "locks in +4.2 %",
+/// a net loss (fees can turn a small gain into one) "exits at a loss of 1.5 %", never "locks in -1.5 %".
 fn net_outcome(pnl: f64) -> String {
-    let n = format!("{:.1}", pnl.abs() * 100.0).replace('.', ",");
+    let n = format!("{:.1}", pnl.abs() * 100.0);
     if pnl >= 0.0005 {
-        format!("asegura +{n} % neto")
+        format!("locks in +{n} % net")
     } else if pnl <= -0.0005 {
-        format!("sale con pérdida de {n} % neto")
+        format!("exits at a loss of {n} % net")
     } else {
-        "sale sin ganancia ni pérdida (neto)".to_string()
+        "exits at break-even (net)".to_string()
     }
 }
 
 /// One-line, data-driven note for a "watching" feed row.
 pub fn watch_note(p: &Position) -> String {
     let mv = p.move_pct();
-    let price = if mv > 0.015 { format!("sube {} %", pct(mv)) } else if mv < -0.015 { format!("baja {} %", pct(-mv)) } else { "se mantiene".to_string() };
+    let price = if mv > 0.015 { format!("up {} %", pct(mv)) } else if mv < -0.015 { format!("down {} %", pct(-mv)) } else { "flat".to_string() };
     let first_liq = p.samples.front().map(|s| s.liquidity).unwrap_or(p.liquidity_usd);
-    let liq = if first_liq > 0.0 && p.liquidity_usd < first_liq * 0.9 { "liquidez bajando" } else { "liquidez estable" };
-    format!("{price} desde la compra · {liq} ({} k $)", (p.liquidity_usd / 1000.0).round())
+    let liq = if first_liq > 0.0 && p.liquidity_usd < first_liq * 0.9 { "liquidity falling" } else { "liquidity steady" };
+    format!("{price} since the buy · {liq} (${}k)", (p.liquidity_usd / 1000.0).round())
 }
 
 /// First filter for a buy, shared by the rule advisor and the AI advisor. `Err` = why not.
 pub fn pre_buy_check(q: &Quote, cfg: &Config) -> Result<(), String> {
     if q.liquidity_usd < cfg.risk.min_liquidity_usd {
-        return Err(format!("Liquidez baja ({} k $)", (q.liquidity_usd / 1000.0).round()));
+        return Err(format!("Low liquidity (${}k)", (q.liquidity_usd / 1000.0).round()));
     }
     if q.age_secs.is_some_and(|a| a < cfg.risk.min_age_secs) {
         let min = cfg.risk.min_age_secs;
-        return Err(if min >= 120 { format!("Demasiado nueva (menos de {} min)", min / 60) } else { format!("Demasiado nueva (menos de {min} s)") });
+        return Err(if min >= 120 { format!("Too new (less than {} min)", min / 60) } else { format!("Too new (less than {min} s)") });
     }
     if q.change_5m_pct > 150.0 {
-        return Err(format!("Ya subió {} % en 5 min: llegaríamos tarde", q.change_5m_pct.round()));
+        return Err(format!("Already up {} % in 5 min: we would be late", q.change_5m_pct.round()));
     }
     if q.change_5m_pct < -15.0 {
-        return Err(format!("Cae {} % en 5 min", (-q.change_5m_pct).round()));
+        return Err(format!("Down {} % in 5 min", (-q.change_5m_pct).round()));
     }
     if q.buys_5m > 0 && q.sells_5m as f64 > q.buys_5m as f64 * 1.6 {
-        return Err(format!("Más ventas que compras ({} vs {})", q.sells_5m, q.buys_5m));
+        return Err(format!("More sells than buys ({} vs {})", q.sells_5m, q.buys_5m));
     }
     Ok(())
 }
@@ -145,7 +145,7 @@ mod tests {
         p.samples.push_back(Sample { ts, price, liquidity: liq });
     }
     fn x() -> ExitCfg {
-        exit_cfg(&Config::default(), RiskLevel::Medio) // tp 12 %, stop 7 %, trailing 6 % arm / 4 %, 900 s
+        exit_cfg(&Config::default(), RiskLevel::Medium) // tp 12 %, stop 7 %, trailing 6 % arm / 4 %, 900 s
     }
 
     #[test]
@@ -157,13 +157,13 @@ mod tests {
 
     #[test]
     fn net_outcome_wording_follows_the_sign() {
-        assert_eq!(net_outcome(0.042), "asegura +4,2 % neto");
-        assert_eq!(net_outcome(-0.015), "sale con pérdida de 1,5 % neto");
-        assert_eq!(net_outcome(-0.12), "sale con pérdida de 12,0 % neto");
-        assert_eq!(net_outcome(0.0), "sale sin ganancia ni pérdida (neto)");
+        assert_eq!(net_outcome(0.042), "locks in +4.2 % net");
+        assert_eq!(net_outcome(-0.015), "exits at a loss of 1.5 % net");
+        assert_eq!(net_outcome(-0.12), "exits at a loss of 12.0 % net");
+        assert_eq!(net_outcome(0.0), "exits at break-even (net)");
         for pnl in [0.2, -0.2, 0.0] {
             let t = net_outcome(pnl);
-            assert!(!t.contains("+−") && !t.contains("+-") && !t.contains("asegura −"), "{t}");
+            assert!(!t.contains("+−") && !t.contains("+-") && !t.contains("locks in −"), "{t}");
         }
     }
 
@@ -175,7 +175,7 @@ mod tests {
         p.pnl = -0.01;
         let (r, t) = decide_exit(&p, &x(), T0 + 5_000).unwrap();
         assert_eq!(r, SellReason::TakeProfit);
-        assert!(t.contains("pérdida de 1,0 %") && !t.contains("asegura"), "{t}");
+        assert!(t.contains("loss of 1.0 %") && !t.contains("locks in"), "{t}");
     }
 
     #[test]
@@ -184,7 +184,7 @@ mod tests {
         feed(&mut p, T0 + 5_000, 1.12, 50_000.0);
         let (r, t) = decide_exit(&p, &x(), T0 + 5_000).unwrap();
         assert_eq!(r, SellReason::TakeProfit);
-        assert!(t.contains("objetivo"), "{t}");
+        assert!(t.contains("target"), "{t}");
     }
 
     #[test]
@@ -200,8 +200,8 @@ mod tests {
     fn stop_level_depends_on_risk() {
         let mut p = pos(1.0);
         feed(&mut p, T0 + 5_000, 0.94, 50_000.0); // -6 %
-        assert_eq!(decide_exit(&p, &exit_cfg(&Config::default(), RiskLevel::Suave), T0 + 5_000).unwrap().0, SellReason::StopLoss); // 5 %
-        assert!(decide_exit(&p, &exit_cfg(&Config::default(), RiskLevel::Fuerte), T0 + 5_000).is_none()); // 10 %
+        assert_eq!(decide_exit(&p, &exit_cfg(&Config::default(), RiskLevel::Mild), T0 + 5_000).unwrap().0, SellReason::StopLoss); // 5 %
+        assert!(decide_exit(&p, &exit_cfg(&Config::default(), RiskLevel::Strong), T0 + 5_000).is_none()); // 10 %
     }
 
     #[test]
@@ -227,7 +227,7 @@ mod tests {
         feed(&mut p, T0 + 9_000, 0.70, 50_000.0); // -32 % from the 1.03 high
         let (r, t) = decide_exit(&p, &x(), T0 + 9_000).unwrap();
         assert_eq!(r, SellReason::Rug);
-        assert!(t.contains("seguridad"));
+        assert!(t.contains("safety"));
     }
 
     #[test]
@@ -237,7 +237,7 @@ mod tests {
         feed(&mut p, T0 + 7_000, 0.99, 20_000.0); // -60 % liquidity
         let (r, t) = decide_exit(&p, &x(), T0 + 7_000).unwrap();
         assert_eq!(r, SellReason::Rug);
-        assert!(t.contains("liquidez"));
+        assert!(t.to_lowercase().contains("liquidity"));
     }
 
     #[test]
@@ -263,7 +263,7 @@ mod tests {
         assert!(decide_exit(&p, &x(), T0 + 100_000).is_none()); // 95 s without news: fine
         let (r, t) = decide_exit(&p, &x(), T0 + 5_000 + 181_000).unwrap(); // 3 min 1 s
         assert_eq!(r, SellReason::Stale);
-        assert!(t.contains("Sin precio"), "{t}");
+        assert!(t.contains("No new price"), "{t}");
         // a fresh quote clears it
         feed(&mut p, T0 + 200_000, 1.0, 50_000.0);
         assert!(decide_exit(&p, &x(), T0 + 210_000).is_none());
@@ -277,10 +277,10 @@ mod tests {
     fn pre_buy_filters() {
         let cfg = Config::default();
         assert!(pre_buy_check(&quote(), &cfg).is_ok());
-        assert!(pre_buy_check(&Quote { liquidity_usd: 5_000.0, ..quote() }, &cfg).unwrap_err().contains("Liquidez"));
+        assert!(pre_buy_check(&Quote { liquidity_usd: 5_000.0, ..quote() }, &cfg).unwrap_err().contains("liquidity"));
         assert!(pre_buy_check(&Quote { age_secs: Some(10), ..quote() }, &cfg).is_err());
         assert!(pre_buy_check(&Quote { change_5m_pct: 400.0, ..quote() }, &cfg).is_err());
         assert!(pre_buy_check(&Quote { change_5m_pct: -30.0, ..quote() }, &cfg).is_err());
-        assert!(pre_buy_check(&Quote { sells_5m: 300, ..quote() }, &cfg).unwrap_err().contains("ventas"));
+        assert!(pre_buy_check(&Quote { sells_5m: 300, ..quote() }, &cfg).unwrap_err().contains("sells"));
     }
 }

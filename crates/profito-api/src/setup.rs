@@ -90,7 +90,7 @@ async fn data(State(st): State<AppState>, h: HeaderMap, Json(b): Json<DataBody>)
         };
     }
     if !valid_helius_key(key) {
-        return err(StatusCode::BAD_REQUEST, "Esa clave no tiene un formato válido");
+        return err(StatusCode::BAD_REQUEST, "That key does not have a valid format");
     }
     let url = format!("{}/?api-key={key}", st.admin.helius_base.trim_end_matches('/'));
     // The cheapest real call: it proves the key works before it replaces the free public node.
@@ -103,9 +103,9 @@ async fn data(State(st): State<AppState>, h: HeaderMap, Json(b): Json<DataBody>)
         Ok(Err(e)) => {
             let m = e.to_string();
             let denied = m.contains("401") || m.contains("403") || m.to_lowercase().contains("api key") || m.to_lowercase().contains("unauthorized");
-            return err(StatusCode::BAD_REQUEST, if denied { "Helius no acepta esa clave. Revísala con `helius keygen` o en su panel".to_string() } else { "No pude comprobar la clave ahora (sin conexión con Helius). No se ha guardado".to_string() });
+            return err(StatusCode::BAD_REQUEST, if denied { "Helius does not accept that key. Check it with `helius keygen` or in its dashboard".to_string() } else { "Could not check the key now (no connection to Helius). It was not saved".to_string() });
         }
-        Err(_) => return err(StatusCode::BAD_GATEWAY, "Helius no responde. No se ha guardado la clave"),
+        Err(_) => return err(StatusCode::BAD_GATEWAY, "Helius is not responding. The key was not saved"),
     }
     if let Err(e) = st.svc.set_rpc_url(&url) {
         return err(StatusCode::BAD_REQUEST, e);
@@ -132,7 +132,7 @@ async fn open(State(st): State<AppState>, h: HeaderMap, Json(b): Json<OpenBody>)
             let w = st.svc.wallet.status();
             match w.address.as_deref().and_then(|a| onramp_link(&st.admin.cfg.cfg().funding.onramp_url, a)) {
                 Some(u) => u,
-                None => return err(StatusCode::CONFLICT, "Primero crea o importa tu wallet"),
+                None => return err(StatusCode::CONFLICT, "Create or import your wallet first"),
             }
         }
         _ => return err(StatusCode::BAD_REQUEST, "destino desconocido"),
@@ -140,7 +140,7 @@ async fn open(State(st): State<AppState>, h: HeaderMap, Json(b): Json<OpenBody>)
     if st.admin.can_open_folder {
         let cmd = if cfg!(target_os = "macos") { "open" } else if cfg!(target_os = "windows") { "explorer" } else { "xdg-open" };
         if std::process::Command::new(cmd).arg(&url).spawn().is_err() {
-            return err(StatusCode::INTERNAL_SERVER_ERROR, format!("No pude abrir el navegador. Abre esta dirección: {url}"));
+            return err(StatusCode::INTERNAL_SERVER_ERROR, format!("Could not open the browser. Open this address: {url}"));
         }
     }
     // The address is public, but do not echo the full on-ramp link back for no reason.
@@ -176,10 +176,10 @@ async fn app_update(State(st): State<AppState>, h: HeaderMap) -> Response {
     }
     let b = st.admin.bridge();
     if b.update().is_none() {
-        return err(StatusCode::CONFLICT, "No hay ninguna actualización pendiente");
+        return err(StatusCode::CONFLICT, "There is no pending update");
     }
     if !b.send(crate::AppCmd::InstallUpdate) {
-        return err(StatusCode::CONFLICT, "Las actualizaciones automáticas solo existen en la app de escritorio");
+        return err(StatusCode::CONFLICT, "Automatic updates only exist in the desktop app");
     }
     ok(json!({"ok": true}))
 }
@@ -194,7 +194,7 @@ async fn app_autostart(State(st): State<AppState>, h: HeaderMap, Json(b): Json<A
     }
     let br = st.admin.bridge();
     if !br.desktop || !br.send(crate::AppCmd::SetAutostart(b.enabled)) {
-        return err(StatusCode::CONFLICT, "Abrir al iniciar sesión solo existe en la app de escritorio");
+        return err(StatusCode::CONFLICT, "Open at login only exists in the desktop app");
     }
     ok(json!({"ok": true, "autostart": b.enabled}))
 }
@@ -225,7 +225,7 @@ async fn open_url(State(st): State<AppState>, h: HeaderMap, Json(b): Json<UrlBod
         return r;
     }
     if !allowed_link(&b.url) {
-        return err(StatusCode::BAD_REQUEST, "Esa dirección no se puede abrir desde Profito");
+        return err(StatusCode::BAD_REQUEST, "That address cannot be opened from Profito");
     }
     if st.admin.can_open_folder {
         let cmd = if cfg!(target_os = "macos") { "open" } else if cfg!(target_os = "windows") { "explorer" } else { "xdg-open" };

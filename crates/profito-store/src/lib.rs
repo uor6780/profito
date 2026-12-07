@@ -312,7 +312,7 @@ mod tests {
             hub.assign(a.id, 1);
             hub.assign(b.id, 1);
             hub.close(a.id, SellReason::Manual, "test").unwrap();
-            hub.set_level(RiskLevel::Fuerte);
+            hub.set_level(RiskLevel::Strong);
             hub.set_paused(true);
             hub.tick();
             let store = Store::open(&path).unwrap();
@@ -336,7 +336,7 @@ mod tests {
         assert_eq!(snap.closed.len(), 1);
         assert_eq!(snap.closed[0].id, id_closed);
         assert!((snap.status.cash - cash).abs() < 1e-9);
-        assert_eq!(snap.status.risk, "fuerte");
+        assert_eq!(snap.status.risk, "strong");
         assert!(snap.status.paused);
         assert!(!snap.feed.is_empty());
         assert!(snap.base.len() >= 90);
@@ -379,7 +379,7 @@ mod tests {
         assert_eq!(c.len(), 2);
         assert_eq!(c[1].4, 3.0);
         assert_eq!(c[0].0, 60);
-        let id = s.add_movement("live", &Movement { id: 0, ts: 10, kind: "wd".into(), title: "Retirada".into(), sub: "USDC".into(), amount: -25.0, fee: 0.01, status: "pending".into(), sig: None }).unwrap();
+        let id = s.add_movement("live", &Movement { id: 0, ts: 10, kind: "wd".into(), title: "Withdrawal".into(), sub: "USDC".into(), amount: -25.0, fee: 0.01, status: "pending".into(), sig: None }).unwrap();
         s.set_movement_status(id, "ok", Some("5xSig")).unwrap();
         let m = s.movements("live", 10).unwrap();
         assert_eq!(m.len(), 1);

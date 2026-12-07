@@ -105,7 +105,7 @@ impl Engine {
         if let Ok(Ok(q)) = tokio::time::timeout(Duration::from_secs(3), self.0.market.quotes(std::slice::from_ref(&p.coin.mint))).await {
             self.0.hub.apply_quotes(&q);
         }
-        self.exit(id, SellReason::Manual, "Vendida por ti").await
+        self.exit(id, SellReason::Manual, "Sold by you").await
     }
     /// "Vender todo": pauses the agents, then sells every open coin one by one. Returns how many were sold.
     pub async fn sell_all(&self) -> usize {
@@ -153,7 +153,7 @@ impl Engine {
             }
             Err(e) => {
                 let agent = if p.mgr == 0 { "buyer".to_string() } else { format!("m{}", p.mgr) };
-                hub.push_feed(FeedRow { agent, kind: "info".into(), coin: Some(p.coin.clone()), title: Some(format!("No pudo vender {}", p.coin.symbol)), sub: format!("{e} · lo reintentaré"), ..Default::default() });
+                hub.push_feed(FeedRow { agent, kind: "info".into(), coin: Some(p.coin.clone()), title: Some(format!("Could not sell {}", p.coin.symbol)), sub: format!("{e} · I will try again"), ..Default::default() });
                 Err(SellError::Failed(e.to_string()))
             }
         }
@@ -173,10 +173,10 @@ impl Engine {
         if ok {
             self.0.failures.store(0, Ordering::Relaxed);
             if hub.set_offline(false) {
-                hub.push_feed(info_row("buyer", "Mercado de vuelta", "Vuelven los precios: se reanudan las compras"));
+                hub.push_feed(info_row("buyer", "Market is back", "Prices are back: buying resumes"));
             }
         } else if self.0.failures.fetch_add(1, Ordering::Relaxed) + 1 == OFFLINE_AFTER_FAILURES && hub.set_offline(true) {
-            hub.push_feed(info_row("buyer", "Sin precios", "No llegan datos de mercado: no compraremos hasta que vuelvan"));
+            hub.push_feed(info_row("buyer", "No prices", "No market data is coming in: we will not buy until it returns"));
         }
     }
 
@@ -219,14 +219,14 @@ impl Engine {
         let hub = self.0.hub.clone();
         while let Some(c) = source.next().await {
             let Some(quote) = self.fetch_quote(&c).await else {
-                hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(c.coin.clone()), title: Some(format!("No compra {}", c.coin.symbol)), sub: "Sin precio fiable ahora mismo".into(), ..Default::default() });
+                hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(c.coin.clone()), title: Some(format!("Not buying {}", c.coin.symbol)), sub: "No reliable price right now".into(), ..Default::default() });
                 continue;
             };
             for order in buyer.on_callout(&hub.ctx(), &c, &quote).await {
                 match order {
                     Order::Skip { why, .. } if why == profito_core::risk::BuyBlock::Paused.text(0) => hub.push_paused_note(),
                     Order::Skip { quote, why } => {
-                        hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("No compra {}", quote.coin.symbol)), sub: format!("{} · {why}", c.caller.handle), ..Default::default() });
+                        hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("Not buying {}", quote.coin.symbol)), sub: format!("{} · {why}", c.caller.handle), ..Default::default() });
                     }
                     Order::Buy { quote, caller, usd, reason } => {
                         // The hub re-checks every limit: the strategy cannot bypass them.
@@ -237,7 +237,7 @@ impl Engine {
                                 continue;
                             }
                             Err((b, max)) => {
-                                hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("No compra {}", quote.coin.symbol)), sub: b.text(max), ..Default::default() });
+                                hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("Not buying {}", quote.coin.symbol)), sub: b.text(max), ..Default::default() });
                                 continue;
                             }
                         };
@@ -245,7 +245,7 @@ impl Engine {
                         let fill = match self.0.broker.buy(&order).await {
                             Ok(f) => f,
                             Err(e) => {
-                                hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("No compra {}", quote.coin.symbol)), sub: e.to_string(), ..Default::default() });
+                                hub.push_feed(FeedRow { agent: "buyer".into(), kind: "info".into(), coin: Some(quote.coin.clone()), title: Some(format!("Not buying {}", quote.coin.symbol)), sub: e.to_string(), ..Default::default() });
                                 continue;
                             }
                         };
@@ -253,7 +253,7 @@ impl Engine {
                         let usd = fill.usd;
                         hub.push_feed(FeedRow {
                             agent: "buyer".into(), kind: "buy".into(), coin: Some(p.coin.clone()), trader: Some(caller.clone()), amount: Some(-usd),
-                            sub: format!("Aviso de {} · {} · {reason}", caller.handle, caller.crit), ..Default::default()
+                            sub: format!("Callout from {} · {} · {reason}", caller.handle, caller.crit), ..Default::default()
                         });
                         let me = self.clone();
                         self.spawn(async move { me.handoff(p).await });
@@ -261,7 +261,7 @@ impl Engine {
                 }
             }
         }
-        hub.push_feed(info_row("buyer", "Sin más avisos", "La fuente de avisos terminó. Los gestores siguen vigilando lo abierto."));
+        hub.push_feed(info_row("buyer", "No more callouts", "The callout source ended. The managers keep watching what is open."));
     }
 
     /// Buyer → manager. Switches the second manager on when open volume passes the threshold.
@@ -273,19 +273,19 @@ impl Engine {
         }
         if let Some(moved) = hub.needs_second_manager().then(|| hub.activate_second_manager(p.id)).flatten() {
             self.spawn(self.clone().manager_loop(2));
-            hub.push_feed(info_row("m2", "Nuevo agente de venta", "Más monedas abiertas: un segundo agente ayuda, sin coste extra"));
+            hub.push_feed(info_row("m2", "New seller agent", "More coins are open: a second agent helps, at no extra cost"));
             for (i, q) in moved.into_iter().enumerate() {
                 tokio::time::sleep(Duration::from_millis(500 + 150 * i as u64)).await;
                 hub.flight(&q.coin, 2, Some(1));
-                hub.push_feed(FeedRow { agent: "m2".into(), kind: "transfer".into(), coin: Some(q.coin.clone()), from: Some(1), sub: "Pasa del Agente de venta 1 para repartir el trabajo".into(), ..Default::default() });
+                hub.push_feed(FeedRow { agent: "m2".into(), kind: "transfer".into(), coin: Some(q.coin.clone()), from: Some(1), sub: "Handed over from Seller agent 1 to share the work".into(), ..Default::default() });
             }
         }
         let m = hub.pick_manager();
         hub.assign(p.id, m);
         hub.flight(&p.coin, m, None);
-        hub.push_feed(FeedRow { agent: "buyer".into(), kind: "handoff".into(), coin: Some(p.coin.clone()), to: Some(m), sub: "La vigilará desde ahora".into(), ..Default::default() });
+        hub.push_feed(FeedRow { agent: "buyer".into(), kind: "handoff".into(), coin: Some(p.coin.clone()), to: Some(m), sub: "Will watch it from now on".into(), ..Default::default() });
         tokio::time::sleep(Duration::from_millis(350)).await;
-        hub.push_feed(FeedRow { agent: format!("m{m}"), kind: "take".into(), coin: Some(p.coin.clone()), sub: "Vigilará precio y ventas grandes".into(), ..Default::default() });
+        hub.push_feed(FeedRow { agent: format!("m{m}"), kind: "take".into(), coin: Some(p.coin.clone()), sub: "Will watch the price and big sells".into(), ..Default::default() });
     }
 
     async fn manager_loop(self, id: u8) {
@@ -398,14 +398,14 @@ mod tests {
         let hub = e.hub().clone();
         until("buy + handoff", || hub.positions().first().is_some_and(|p| p.mgr == 1)).await;
         let p = hub.positions().remove(0);
-        assert!((p.cost - 200.0).abs() < 0.01, "Medio = 20 % of 1000, got {}", p.cost);
+        assert!((p.cost - 200.0).abs() < 0.01, "Medium = 20 % of 1000, got {}", p.cost);
         m.set("AAA", 0.0116, 100_000.0); // +16 % > take profit
         until("take profit", || hub.snapshot().closed.len() == 1).await;
         let s = hub.snapshot();
         assert_eq!(s.closed[0].reason, SellReason::TakeProfit);
         assert!(s.closed[0].usd > 0.0);
         assert!(s.feed.iter().any(|r| r.kind == "buy" && r.sub.contains("@kofi")));
-        assert!(s.feed.iter().any(|r| r.kind == "sell" && r.sub.contains("objetivo")));
+        assert!(s.feed.iter().any(|r| r.kind == "sell" && r.sub.contains("target")));
         e.shutdown();
     }
 
@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(t.reason, SellReason::Stale);
         // 200 spent; friction ~5 % plus the 20 % penalty: proceeds well under 160
         assert!(t.proceeds < 160.0 && t.proceeds > 100.0, "proceeds {}", t.proceeds);
-        assert!(hub.snapshot().feed.iter().any(|r| r.kind == "sell" && r.sub.contains("Sin precio")));
+        assert!(hub.snapshot().feed.iter().any(|r| r.kind == "sell" && r.sub.contains("No new price")));
         e.shutdown();
     }
 
@@ -446,7 +446,7 @@ mod tests {
         impl Broker for Broken {
             fn mode(&self) -> Mode { Mode::Paper }
             async fn buy(&self, o: &BuyOrder) -> std::result::Result<Fill, BrokerError> { Ok(Fill { qty: o.usd / o.price_usd, usd: o.usd, ..Default::default() }) }
-            async fn sell(&self, _: &SellOrder) -> std::result::Result<Fill, BrokerError> { Err(BrokerError::Failed("sin ruta".into())) }
+            async fn sell(&self, _: &SellOrder) -> std::result::Result<Fill, BrokerError> { Err(BrokerError::Failed("no route".into())) }
         }
         let mut cfg = Config::default();
         cfg.market.poll_ms = 40;
@@ -459,7 +459,7 @@ mod tests {
         let id = hub.positions()[0].id;
         assert!(matches!(e.sell(id).await, Err(SellError::Failed(_))));
         assert_eq!(hub.positions().len(), 1, "a failed sale must not close the position");
-        assert!(hub.snapshot().feed.iter().any(|r| r.title.as_deref().is_some_and(|t| t.contains("No pudo vender")) && r.sub.contains("sin ruta")));
+        assert!(hub.snapshot().feed.iter().any(|r| r.title.as_deref().is_some_and(|t| t.contains("Could not sell")) && r.sub.contains("no route")));
         e.shutdown();
     }
 
@@ -496,7 +496,7 @@ mod tests {
         let (e, m) = setup(vec![callout("CCC")]);
         m.set("CCC", 0.01, 2_000.0); // pool too thin
         let hub = e.hub().clone();
-        until("skip row", || hub.snapshot().feed.iter().any(|r| r.kind == "info" && r.sub.contains("Liquidez"))).await;
+        until("skip row", || hub.snapshot().feed.iter().any(|r| r.kind == "info" && r.sub.contains("liquidity"))).await;
         assert!(hub.positions().is_empty());
         e.shutdown();
     }
@@ -508,7 +508,7 @@ mod tests {
         #[async_trait]
         impl TokenSafety for Verdicts {
             async fn check(&self, _: &Config, mint: &str) -> std::result::Result<(), String> {
-                if mint == "M_BBB" { Err("El creador aún puede emitir más monedas (autoridad de emisión activa)".into()) } else { Ok(()) }
+                if mint == "M_BBB" { Err("The creator can still print more coins (mint authority is active)".into()) } else { Ok(()) }
             }
         }
         let mut cfg = Config::default();
@@ -521,7 +521,7 @@ mod tests {
         let hub = e.hub().clone();
         until("the safe coin is bought", || hub.positions().len() == 1).await;
         assert_eq!(hub.positions()[0].coin.symbol, "AAA");
-        assert!(hub.snapshot().feed.iter().any(|r| r.kind == "info" && r.sub.contains("emitir")), "the skip row names the reason");
+        assert!(hub.snapshot().feed.iter().any(|r| r.kind == "info" && r.sub.contains("print")), "the skip row names the reason");
         e.shutdown();
     }
 }

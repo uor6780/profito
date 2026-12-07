@@ -59,7 +59,7 @@ fn rule_verdict(cfg: &Config, q: &Quote) -> Verdict {
     match pre_buy_check(q, cfg) {
         Ok(()) => Verdict {
             buy: true,
-            reason: format!("liquidez {} k $ · {} compras vs {} ventas en 5 min", (q.liquidity_usd / 1000.0).round(), q.buys_5m, q.sells_5m),
+            reason: format!("liquidity ${}k · {} buys vs {} sells in 5 min", (q.liquidity_usd / 1000.0).round(), q.buys_5m, q.sells_5m),
             confidence: 0.6,
         },
         Err(why) => Verdict { buy: false, reason: why, confidence: 0.0 },
@@ -69,7 +69,7 @@ fn rule_verdict(cfg: &Config, q: &Quote) -> Verdict {
 #[async_trait]
 impl Advisor for RuleAdvisor {
     fn name(&self) -> String {
-        "regla fija".into()
+        "fixed rule".into()
     }
     async fn judge(&self, cfg: &Config, q: &Quote, _caller: &Caller) -> Verdict {
         rule_verdict(cfg, q)
@@ -120,7 +120,7 @@ impl TypesafeAdvisor {
 #[async_trait]
 impl Advisor for TypesafeAdvisor {
     fn name(&self) -> String {
-        if self.usage.as_ref().is_some_and(|u| u.ai_blocked()) { "regla fija (tope de gasto)".into() } else { "Typesafe".into() }
+        if self.usage.as_ref().is_some_and(|u| u.ai_blocked()) { "fixed rule (spending cap)".into() } else { "Typesafe".into() }
     }
     async fn judge(&self, cfg: &Config, q: &Quote, caller: &Caller) -> Verdict {
         // The buyer only calls this for a new callout: that is the event.
@@ -133,7 +133,7 @@ impl TypesafeAdvisor {
     pub async fn judge_on(&self, event: Option<AiEvent>, cfg: &Config, q: &Quote, caller: &Caller) -> Verdict {
         let rule = rule_verdict(cfg, q);
         if event.is_none() {
-            return Verdict { reason: format!("{} (sin evento: regla fija)", rule.reason), ..rule };
+            return Verdict { reason: format!("{} (no event: fixed rule)", rule.reason), ..rule };
         }
         if !rule.buy || self.broken.load(Ordering::Relaxed) {
             return rule;
@@ -145,7 +145,7 @@ impl TypesafeAdvisor {
             }
         }
         if self.usage.as_ref().is_some_and(|u| u.ai_blocked()) {
-            return Verdict { reason: format!("{} (tope de gasto de IA alcanzado: regla fija)", rule.reason), ..rule };
+            return Verdict { reason: format!("{} (AI spending cap reached: fixed rule)", rule.reason), ..rule };
         }
         let req = self.request(q, caller);
         match self.client.system_one(&req).await {
@@ -156,11 +156,11 @@ impl TypesafeAdvisor {
                     u.record_ai(tokens, r.usage.output_tokens);
                 }
                 let (Some(p_rug), Some(score)) = (r.yes_prob("rug"), r.score("momentum")) else {
-                    return Verdict { reason: format!("{} (IA sin respuesta clara: regla fija)", rule.reason), ..rule };
+                    return Verdict { reason: format!("{} (no clear AI answer: fixed rule)", rule.reason), ..rule };
                 };
                 let momentum = (score / 3.0).clamp(0.0, 1.0);
                 let buy = p_rug <= cfg.typesafe.max_rug_prob && momentum >= cfg.typesafe.min_momentum;
-                let summary = format!("IA: {} % de estafa · impulso {}/3", (p_rug * 100.0).round(), format!("{score:.1}").replace('.', ","));
+                let summary = format!("AI: {} % scam chance · momentum {}/3", (p_rug * 100.0).round(), format!("{score:.1}"));
                 let v = Verdict { buy, reason: if buy { format!("{summary} · {}", rule.reason) } else { summary }, confidence: momentum * (1.0 - p_rug) };
                 let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
                 recent.retain(|_, (t, _)| t.elapsed() < cooldown);
@@ -174,7 +174,7 @@ impl TypesafeAdvisor {
                 } else {
                     tracing::warn!("Typesafe call failed: {e}");
                 }
-                Verdict { reason: format!("{} (IA no disponible: regla fija)", rule.reason), ..rule }
+                Verdict { reason: format!("{} (AI not available: fixed rule)", rule.reason), ..rule }
             }
         }
     }
@@ -219,9 +219,9 @@ mod tests {
     async fn rule_advisor_buys_good_and_explains_rejections() {
         let cfg = Config::default();
         let v = RuleAdvisor.judge(&cfg, &quote(), &Caller::default()).await;
-        assert!(v.buy && v.reason.contains("liquidez"));
+        assert!(v.buy && v.reason.contains("liquidity"));
         let bad = RuleAdvisor.judge(&cfg, &Quote { liquidity_usd: 1_000.0, ..quote() }, &Caller::default()).await;
-        assert!(!bad.buy && bad.reason.contains("Liquidez"));
+        assert!(!bad.buy && bad.reason.contains("liquidity"));
     }
 
     #[test]
@@ -272,7 +272,7 @@ mod tests {
         let a = TypesafeAdvisor::new(c, "jev-latest");
         let (cfg, caller) = (Config::default(), Caller::default());
         let v = a.judge_on(None, &cfg, &quote(), &caller).await;
-        assert!(v.buy && v.reason.contains("sin evento"), "{}", v.reason);
+        assert!(v.buy && v.reason.contains("no event"), "{}", v.reason);
         assert_eq!(attempts(&l), 0, "no event: not even a connection");
         a.judge_on(Some(AiEvent::NewCallout), &cfg, &quote(), &caller).await;
         assert_eq!(attempts(&l), 1, "a new callout is an event");
@@ -300,7 +300,7 @@ mod tests {
         let a = TypesafeAdvisor::new(C::new(&url, Secret::new("k"), Duration::from_secs(2)).unwrap(), "jev-latest");
         let (cfg, caller) = (Config::default(), Caller::default());
         let first = a.judge_on(Some(AiEvent::NewCallout), &cfg, &quote(), &caller).await;
-        assert!(first.reason.starts_with("IA:"), "{}", first.reason);
+        assert!(first.reason.starts_with("AI:"), "{}", first.reason);
         assert_eq!(hits.load(Ordering::SeqCst), 1);
         let again = a.judge_on(Some(AiEvent::NewCallout), &cfg, &quote(), &caller).await;
         assert_eq!(again.reason, first.reason);
@@ -327,10 +327,10 @@ mod tests {
         let a = TypesafeAdvisor::new(c, "jev-latest").with_usage(usage.clone());
         let v = a.judge(&Config::default(), &quote(), &Caller::default()).await;
         assert!(v.buy, "the fixed rule still buys a healthy coin");
-        assert!(v.reason.contains("tope de gasto"), "{}", v.reason);
-        assert_eq!(a.name(), "regla fija (tope de gasto)");
+        assert!(v.reason.contains("spending cap"), "{}", v.reason);
+        assert_eq!(a.name(), "fixed rule (spending cap)");
         usage.set_cap(None);
         let v = a.judge(&Config::default(), &quote(), &Caller::default()).await;
-        assert!(v.reason.contains("IA no disponible"), "without a cap it tries the AI: {}", v.reason);
+        assert!(v.reason.contains("AI not available"), "without a cap it tries the AI: {}", v.reason);
     }
 }

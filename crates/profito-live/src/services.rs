@@ -92,7 +92,7 @@ impl Services {
             self.cfg.solana.rpc_url.clone()
         } else {
             if !valid_rpc_url(url) {
-                return Err("La dirección debe empezar por https:// (o ser un servidor local)".into());
+                return Err("The address must start with https:// (or be a local server)".into());
             }
             self.store.set_setting(SETTING_RPC, url).map_err(|e| e.to_string())?;
             url.to_string()
@@ -132,7 +132,7 @@ impl Services {
             return self.store.del_setting(SETTING_WS).map_err(|e| e.to_string());
         }
         if !valid_ws_url(url) {
-            return Err("La dirección debe empezar por wss:// (o ser un servidor local)".into());
+            return Err("The address must start with wss:// (or be a local server)".into());
         }
         self.store.set_setting(SETTING_WS, url).map_err(|e| e.to_string())
     }

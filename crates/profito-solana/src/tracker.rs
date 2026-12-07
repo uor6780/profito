@@ -39,10 +39,10 @@ pub type CfgFn = Arc<dyn Fn() -> Arc<Config> + Send + Sync>;
 pub fn qualifies(buy: &SwapBuy, sol_usd: f64, c: &CalloutsCfg, token_age_secs: Option<u64>) -> Result<f64, String> {
     let usd = buy.usd(sol_usd);
     if usd < c.min_buy_usd {
-        return Err(format!("compró por {usd:.0} $, menos del mínimo ({:.0} $)", c.min_buy_usd));
+        return Err(format!("bought for ${usd:.0}, below the minimum (${:.0})", c.min_buy_usd));
     }
     if c.max_token_age_hours > 0.0 && token_age_secs.is_some_and(|a| a as f64 > c.max_token_age_hours * 3600.0) {
-        return Err("la moneda no es nueva".into());
+        return Err("the coin is not new".into());
     }
     Ok(usd)
 }
@@ -227,7 +227,7 @@ impl Drop for WalletTracker {
 #[async_trait]
 impl CalloutSource for WalletTracker {
     fn name(&self) -> &str {
-        "Wallets en cadena"
+        "On-chain wallets"
     }
     async fn next(&mut self) -> Option<Callout> {
         loop {
@@ -368,8 +368,8 @@ mod tests {
     fn size_and_freshness_decide_a_callout() {
         let c = CalloutsCfg { min_buy_usd: 300.0, max_token_age_hours: 24.0, ..Default::default() };
         assert!(qualifies(&buy(5.0), 150.0, &c, Some(3600)).is_ok());
-        assert!(qualifies(&buy(1.0), 150.0, &c, Some(3600)).unwrap_err().contains("mínimo"));
-        assert!(qualifies(&buy(5.0), 150.0, &c, Some(3 * 86_400)).unwrap_err().contains("nueva"));
+        assert!(qualifies(&buy(1.0), 150.0, &c, Some(3600)).unwrap_err().contains("minimum"));
+        assert!(qualifies(&buy(5.0), 150.0, &c, Some(3 * 86_400)).unwrap_err().contains("not new"));
         assert!(qualifies(&buy(5.0), 150.0, &c, None).is_ok(), "unknown age is not held against the coin");
         let any_age = CalloutsCfg { max_token_age_hours: 0.0, ..c };
         assert!(qualifies(&buy(5.0), 150.0, &any_age, Some(99 * 86_400)).is_ok());

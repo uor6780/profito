@@ -127,10 +127,17 @@ impl Admin {
 
     /// Called about once a second: notices hand edits of the files, pushes new settings into the running engine.
     pub fn tick(&self, hub: &Hub, svc: &Services) {
+        let level_before = self.cfg.cfg().risk.level;
         if let Some(r) = self.cfg.reload_if_changed() {
+            // A hand edit of `level` in profito.toml applies at once, like a click in the app.
+            let level_now = self.cfg.cfg().risk.level;
+            if r.is_ok() && level_now != level_before {
+                hub.set_cfg(self.cfg.cfg());
+                hub.set_level(level_now);
+            }
             let row = match r {
-                Ok(what) => profito_core::hub::info_row("buyer", "Ajustes recargados", format!("{what}: aplicados sin reiniciar")),
-                Err(e) => profito_core::hub::info_row("buyer", "Ajustes no válidos", format!("{e}. Sigo con los anteriores")),
+                Ok(what) => profito_core::hub::info_row("buyer", "Settings reloaded", format!("{what}: applied without restarting")),
+                Err(e) => profito_core::hub::info_row("buyer", "Invalid settings", format!("{e}. Keeping the previous ones")),
             };
             hub.push_feed(row);
         }
@@ -157,6 +164,56 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/usage/cap", post(usage_cap))
         .route("/api/logs", get(logs_get))
         .route("/api/open_config", post(open_config))
+        .route("/api/lang", get(lang_get).post(lang_post))
+}
+
+// ───────── language ─────────
+/// Every `ui/i18n/<code>.json` is a language: its `_name` is what the picker shows. English is built in and always listed.
+pub(crate) fn languages(ui: Option<&std::path::Path>) -> Vec<Value> {
+    let mut out: Vec<(String, String)> = vec![("en".into(), "English".into())];
+    if let Some(dir) = ui.map(|d| d.join("i18n")) {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let path = e.path();
+            let code = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default().to_string();
+            if path.extension().and_then(|s| s.to_str()) != Some("json") || !profito_config::is_language_code(&code) || code == "en" {
+                continue;
+            }
+            if std::fs::metadata(&path).map_or(true, |m| m.len() > 2_000_000) {
+                continue;
+            }
+            let name = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v["_name"].as_str().map(String::from));
+            if let Some(name) = name {
+                out.push((code, name));
+            }
+        }
+    }
+    out.sort_by(|a, b| (a.0 != "en", &a.1).cmp(&(b.0 != "en", &b.1)));
+    out.into_iter().map(|(code, name)| json!({"code": code, "name": name})).collect()
+}
+
+pub(crate) async fn lang_get(State(st): State<AppState>) -> Response {
+    ok(json!({"language": st.admin.cfg.cfg().ui.language, "available": languages(st.ui_dir.as_deref())}))
+}
+
+#[derive(Deserialize)]
+struct LangBody {
+    language: String,
+}
+async fn lang_post(State(st): State<AppState>, h: HeaderMap, Json(b): Json<LangBody>) -> Response {
+    if let Err(r) = sensitive(&h) {
+        return r;
+    }
+    let known = languages(st.ui_dir.as_deref()).iter().any(|l| l["code"] == b.language.as_str());
+    if !profito_config::is_language_code(&b.language) || !known {
+        return err(StatusCode::BAD_REQUEST, "Unknown language");
+    }
+    match st.admin.cfg.patch(&Patch::default().set("ui", "language", Val::S(b.language))) {
+        Ok(()) => {
+            st.engine.hub().set_cfg(st.admin.cfg.cfg());
+            lang_get(State(st)).await
+        }
+        Err(e) => err(StatusCode::BAD_REQUEST, e.to_string()),
+    }
 }
 
 fn caller_json(c: &Caller, followed: bool) -> Value {
@@ -203,24 +260,24 @@ fn edit_callers(mut list: Vec<Caller>, b: &CallerBody) -> Result<Vec<Caller>, St
     let pos = |id: &str, l: &[Caller]| l.iter().position(|c| c.id == id);
     match b.action.as_str() {
         "toggle" => {
-            let i = b.id.as_deref().and_then(|id| pos(id, &list)).ok_or("No encuentro ese trader")?;
+            let i = b.id.as_deref().and_then(|id| pos(id, &list)).ok_or("Trader not found")?;
             list[i].enabled = b.enabled.ok_or("falta enabled")?;
         }
         "remove" => {
-            let i = b.id.as_deref().and_then(|id| pos(id, &list)).ok_or("No encuentro ese trader")?;
+            let i = b.id.as_deref().and_then(|id| pos(id, &list)).ok_or("Trader not found")?;
             list.remove(i);
         }
         "upsert" => {
-            let handle = b.handle.as_deref().map(str::trim).filter(|h| !h.is_empty()).ok_or("Escribe un nombre o @usuario")?;
-            let address = b.address.as_deref().map(str::trim).filter(|a| !a.is_empty()).ok_or("Pega la dirección de la wallet")?;
+            let handle = b.handle.as_deref().map(str::trim).filter(|h| !h.is_empty()).ok_or("Type a name or @username")?;
+            let address = b.address.as_deref().map(str::trim).filter(|a| !a.is_empty()).ok_or("Paste the wallet address")?;
             if !is_solana_address(address) {
-                return Err("Esa no parece una dirección de Solana (32–44 caracteres, sin 0 O I l)".into());
+                return Err("That does not look like a Solana address (32–44 characters, no 0 O I l)".into());
             }
             if handle.chars().count() > 40 || b.crit.as_deref().is_some_and(|c| c.chars().count() > 120) || b.why.as_deref().is_some_and(|c| c.chars().count() > 300) {
-                return Err("Texto demasiado largo".into());
+                return Err("Text too long".into());
             }
             if let Some(o) = list.iter().find(|c| c.address == address && Some(&c.id) != b.id.as_ref()) {
-                return Err(format!("Esa wallet ya está en la lista como {}", o.handle));
+                return Err(format!("That wallet is already in the list as {}", o.handle));
             }
             match b.id.as_deref().and_then(|id| pos(id, &list)) {
                 Some(i) => {
@@ -241,11 +298,11 @@ fn edit_callers(mut list: Vec<Caller>, b: &CallerBody) -> Result<Vec<Caller>, St
                         id = format!("{base}-{n}");
                         n += 1;
                     }
-                    list.push(Caller { id: id.clone(), handle: handle.into(), address: address.into(), crit: b.crit.clone().unwrap_or_else(|| "añadido por ti".into()).trim().into(), source: b.source.clone().unwrap_or_default().trim().into(), why: b.why.clone().unwrap_or_default().trim().into(), enabled: b.enabled.unwrap_or(true), avatar: format!("vendor/avatars/{id}.svg"), ..Default::default() });
+                    list.push(Caller { id: id.clone(), handle: handle.into(), address: address.into(), crit: b.crit.clone().unwrap_or_else(|| "added by you".into()).trim().into(), source: b.source.clone().unwrap_or_default().trim().into(), why: b.why.clone().unwrap_or_default().trim().into(), enabled: b.enabled.unwrap_or(true), avatar: format!("vendor/avatars/{id}.svg"), ..Default::default() });
                 }
             }
         }
-        _ => return Err("acción desconocida".into()),
+        _ => return Err("unknown action".into()),
     }
     Ok(list)
 }
@@ -319,18 +376,18 @@ const FIELDS: &[(&str, &str, &str, &str, T)] = &[
 
 /// Turns `{"risk": {"takeProfitPct": 0.2}, ...}` into a patch; unknown names are an error (never silently ignored).
 fn strategy_patch(body: &Value) -> Result<Patch, String> {
-    let obj = body.as_object().ok_or("se esperaba un objeto")?;
+    let obj = body.as_object().ok_or("expected an object")?;
     let mut p = Patch::default();
     for (group, vals) in obj {
-        let vals = vals.as_object().ok_or_else(|| format!("{group}: se esperaba un objeto"))?;
+        let vals = vals.as_object().ok_or_else(|| format!("{group}: expected an object"))?;
         for (name, v) in vals {
-            let &(_, _, section, key, t) = FIELDS.iter().find(|f| f.0 == group && f.1 == name).ok_or_else(|| format!("ajuste desconocido: {group}.{name}"))?;
+            let &(_, _, section, key, t) = FIELDS.iter().find(|f| f.0 == group && f.1 == name).ok_or_else(|| format!("unknown setting: {group}.{name}"))?;
             let val = match (v, t) {
                 (Value::Null, _) => Val::Unset,
                 (Value::Bool(b), T::B) => Val::B(*b),
-                (Value::Number(n), T::F) => Val::F(n.as_f64().ok_or("número no válido")?),
-                (Value::Number(n), T::I) => Val::I(n.as_i64().ok_or_else(|| format!("{group}.{name} debe ser un entero"))?),
-                _ => return Err(format!("{group}.{name}: valor no válido")),
+                (Value::Number(n), T::F) => Val::F(n.as_f64().ok_or("invalid number")?),
+                (Value::Number(n), T::I) => Val::I(n.as_i64().ok_or_else(|| format!("{group}.{name} must be a whole number"))?),
+                _ => return Err(format!("{group}.{name}: invalid value")),
             };
             p = p.set(section, key, val);
         }
@@ -414,22 +471,22 @@ async fn ai_key(State(st): State<AppState>, h: HeaderMap, Json(b): Json<KeyBody>
         return ok(json!({"ok": true, "hasKey": a.find_key().is_some()}));
     }
     if key.len() > 400 || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return err(StatusCode::BAD_REQUEST, "Esa clave no tiene un formato válido");
+        return err(StatusCode::BAD_REQUEST, "That key does not have a valid format");
     }
     // Check it with the cheapest call before saving: a wrong key would silently turn the AI off.
     let mut warning = None;
     match a.client(key) {
         Ok(c) => match tokio::time::timeout(Duration::from_secs(8), c.models()).await {
             Ok(Ok(_)) => {}
-            Ok(Err(profito_typesafe::Error::Http(401 | 403, _))) => return err(StatusCode::BAD_REQUEST, "Typesafe no acepta esa clave. Revísala en console.typesafe.ai/keys"),
-            _ => warning = Some("Guardada, pero no pude verificarla ahora (sin conexión con Typesafe)"),
+            Ok(Err(profito_typesafe::Error::Http(401 | 403, _))) => return err(StatusCode::BAD_REQUEST, "Typesafe does not accept that key. Check it at console.typesafe.ai/keys"),
+            _ => warning = Some("Saved, but I could not verify it now (no connection to Typesafe)"),
         },
         Err(e) => return err(StatusCode::BAD_REQUEST, e),
     }
     let pass = (a.passphrase)();
     if let Err(e) = a.ai_key.save(&Secret::new(key), pass.as_deref()) {
-        let hint = if a.ai_key.needs_passphrase() { " Define la variable de la contraseña de wallet (PROFITO_WALLET_PASSPHRASE) o usa la variable TYPESAFE_API_KEY." } else { "" };
-        return err(StatusCode::CONFLICT, format!("No se pudo guardar la clave de forma segura: {e}.{hint}"));
+        let hint = if a.ai_key.needs_passphrase() { " Set the wallet passphrase variable (PROFITO_WALLET_PASSPHRASE) or use the TYPESAFE_API_KEY variable." } else { "" };
+        return err(StatusCode::CONFLICT, format!("Could not save the key safely: {e}.{hint}"));
     }
     a.rebuild_ai(&st.svc);
     ok(json!({"ok": true, "hasKey": true, "warning": warning, "storage": a.ai_key.kind()}))
@@ -445,7 +502,7 @@ async fn ai_model(State(st): State<AppState>, h: HeaderMap, Json(b): Json<ModelB
     }
     let m = b.model.trim();
     if m.is_empty() || m.len() > 80 || !m.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:/".contains(c)) {
-        return err(StatusCode::BAD_REQUEST, "Nombre de modelo no válido");
+        return err(StatusCode::BAD_REQUEST, "Invalid model name");
     }
     if let Err(e) = st.svc.store.set_setting(SETTING_MODEL, m) {
         return err(StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
@@ -473,7 +530,7 @@ async fn usage_cap(State(st): State<AppState>, h: HeaderMap, Json(b): Json<CapBo
     }
     let v = match b.cap.filter(|c| *c > 0.0) {
         Some(c) if c.is_finite() && c <= 100_000.0 => c.to_string(),
-        Some(_) => return err(StatusCode::BAD_REQUEST, "Límite no válido"),
+        Some(_) => return err(StatusCode::BAD_REQUEST, "Invalid limit"),
         None => "none".into(),
     };
     if let Err(e) = st.svc.store.set_setting(SETTING_CAP, &v) {
@@ -498,7 +555,7 @@ async fn open_config(State(st): State<AppState>, h: HeaderMap) -> Response {
     if st.admin.can_open_folder {
         let cmd = if cfg!(target_os = "macos") { "open" } else if cfg!(target_os = "windows") { "explorer" } else { "xdg-open" };
         if std::process::Command::new(cmd).arg(&dir).spawn().is_err() {
-            return err(StatusCode::INTERNAL_SERVER_ERROR, format!("No pude abrir la carpeta. Está en {}", shown.display()));
+            return err(StatusCode::INTERNAL_SERVER_ERROR, format!("Could not open the folder. It is at {}", shown.display()));
         }
     }
     ok(json!({"ok": true, "path": shown.display().to_string()}))
@@ -524,12 +581,12 @@ mod tests {
         let list = edit_callers(list, &CallerBody { handle: Some("Mitch".into()), address: Some(A2.into()), ..body("upsert") }).unwrap();
         assert_eq!(list[1].id, "mitch-2");
         // the same wallet twice is refused, a bad address too
-        assert!(edit_callers(list.clone(), &CallerBody { handle: Some("x".into()), address: Some(A1.into()), ..body("upsert") }).unwrap_err().contains("ya está"));
+        assert!(edit_callers(list.clone(), &CallerBody { handle: Some("x".into()), address: Some(A1.into()), ..body("upsert") }).unwrap_err().contains("already in"));
         assert!(edit_callers(list.clone(), &CallerBody { handle: Some("x".into()), address: Some("hola".into()), ..body("upsert") }).is_err());
         assert!(edit_callers(list.clone(), &CallerBody { address: Some(A1.into()), ..body("upsert") }).is_err());
         // edit keeps the id; toggle; remove
-        let list = edit_callers(list, &CallerBody { id: Some("mitch".into()), handle: Some("@Mitch2".into()), address: Some(A1.into()), crit: Some("lo que sea".into()), ..body("upsert") }).unwrap();
-        assert_eq!((list[0].id.as_str(), list[0].handle.as_str(), list[0].crit.as_str()), ("mitch", "@Mitch2", "lo que sea"));
+        let list = edit_callers(list, &CallerBody { id: Some("mitch".into()), handle: Some("@Mitch2".into()), address: Some(A1.into()), crit: Some("anything".into()), ..body("upsert") }).unwrap();
+        assert_eq!((list[0].id.as_str(), list[0].handle.as_str(), list[0].crit.as_str()), ("mitch", "@Mitch2", "anything"));
         let list = edit_callers(list, &CallerBody { id: Some("mitch".into()), enabled: Some(false), ..body("toggle") }).unwrap();
         assert!(!list[0].enabled);
         let list = edit_callers(list, &CallerBody { id: Some("mitch-2".into()), ..body("remove") }).unwrap();

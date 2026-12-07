@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
     ports:
       # Both ports are published to the server's loopback ONLY. Reach the UI with an SSH tunnel; give the phone remote HTTPS
-      # with Tailscale / Cloudflare Tunnel / Caddy in front of 8788 (docs/VPS.md, docs/REMOTO.md). Never publish them to 0.0.0.0.
+      # with Tailscale / Cloudflare Tunnel / Caddy in front of 8788 (docs/VPS.md, docs/REMOTE.md). Never publish them to 0.0.0.0.
       - "127.0.0.1:8787:8787"
       - "127.0.0.1:8788:8788"
     volumes:

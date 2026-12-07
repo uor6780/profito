@@ -9,13 +9,14 @@
 (function () {
 "use strict";
 const NB = " ", css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const f2 = (v, d = 2) => Math.abs(v).toFixed(d).replace(".", ",");
-const TZ = "Europe/Madrid";
-const dfDay = new Intl.DateTimeFormat("es-ES", { timeZone: TZ, day: "numeric", month: "short" });
-const dfHour = new Intl.DateTimeFormat("es-ES", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-const dfMon = new Intl.DateTimeFormat("es-ES", { timeZone: TZ, month: "short" });
-const dfYear = new Intl.DateTimeFormat("es-ES", { timeZone: TZ, month: "short", year: "numeric" });
-const dfClock = new Intl.DateTimeFormat("es-ES", { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+const LOC = PFI18N.fmt.locale;
+const f2 = (v, d = 2) => Math.abs(v).toFixed(d).replace(".", PFI18N.fmt.dec);
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";   /* the chart shows your own local time */
+const dfDay = new Intl.DateTimeFormat(LOC, { timeZone: TZ, day: "numeric", month: "short" });
+const dfHour = new Intl.DateTimeFormat(LOC, { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const dfMon = new Intl.DateTimeFormat(LOC, { timeZone: TZ, month: "short" });
+const dfYear = new Intl.DateTimeFormat(LOC, { timeZone: TZ, month: "short", year: "numeric" });
+const dfClock = new Intl.DateTimeFormat(LOC, { timeZone: TZ, hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 const utcLabel = () => { try { const p = new Intl.DateTimeFormat("en", { timeZone: TZ, timeZoneName: "shortOffset" }).formatToParts(new Date()).find(x => x.type === "timeZoneName").value; return p.replace("GMT", "UTC"); } catch { return "UTC+1"; } };
 const D = (t, f) => f.format(new Date(t * 1000));
 
@@ -26,8 +27,8 @@ function mount(host, o) {
   const fmtv = (v) => (S.pct ? `${v < 0 ? "−" : "+"}${f2(v)}${NB}%` : o.fmt(v));
   const shown = (c) => (S.pct ? { ...c, open: T(c.open), high: T(c.high), low: T(c.low), close: T(c.close) } : c);
   host.innerHTML = `<div class="pc"><div class="pc__body"><div class="pc__plot"></div><div class="pc__legend"><div class="pc__l1"></div><div class="pc__l2"></div></div><span class="pc__tag"></span><div class="pc__mk"></div></div>
-    <div class="pc__foot"><div class="pc__tfs" role="tablist" aria-label="Periodo">${o.tfs.map(([k, l]) => `<button role="tab" data-tf="${k}" aria-selected="${k === o.tf}">${l}</button>`).join("")}</div>
-      <div class="pc__r"><time class="pc__clock"></time><span class="pc__sw"><button data-m="pct" aria-pressed="false" title="Porcentaje">%</button><button data-m="log" aria-pressed="false" title="Escala logarítmica">log</button><button data-m="auto" aria-pressed="true" title="Escala automática">auto</button></span></div></div></div>`;
+    <div class="pc__foot"><div class="pc__tfs" role="tablist" aria-label="${tr("Period")}">${o.tfs.map(([k, l]) => `<button role="tab" data-tf="${k}" aria-selected="${k === o.tf}">${l}</button>`).join("")}</div>
+      <div class="pc__r"><time class="pc__clock"></time><span class="pc__sw"><button data-m="pct" aria-pressed="false" title="${tr("Percentage")}">%</button><button data-m="log" aria-pressed="false" title="${tr("Logarithmic scale")}">log</button><button data-m="auto" aria-pressed="true" title="${tr("Automatic scale")}">auto</button></span></div></div></div>`;
   const $ = (q) => host.querySelector(q), plot = $(".pc__plot"), tag = $(".pc__tag"), mkEl = $(".pc__mk"), up = css("--up"), down = css("--down");
   const chart = LW.createChart(plot, { autoSize: true,
     layout: { background: { type: "solid", color: css("--chart-bg") }, textColor: "#9d9db0", fontFamily: "Geist, ui-sans-serif, system-ui, sans-serif", fontSize: 12, attributionLogo: false },
@@ -72,7 +73,7 @@ function mount(host, o) {
     const i = S.candles.indexOf(c), prev = i > 0 ? S.candles[i - 1].close : (S.base ?? c.open), d = c.close - prev, p = prev ? d / prev * 100 : 0, col = c.close >= c.open ? "var(--up)" : "var(--down)";
     const v = S.volMap.get(c.time), when = S.tf !== "1Y" ? `${D(c.time, dfDay)} ${D(c.time, dfHour)}` : D(c.time, dfDay);
     L1.innerHTML = `<span class="pc__ti">${o.title}</span><span class="pc__when">${when}</span><span class="pc__v" style="--c:${col}"><span class="pc__ohl"><i>O</i>${fmtv(T(c.open))} <i>H</i>${fmtv(T(c.high))} <i>L</i>${fmtv(T(c.low))} </span><i>C</i>${fmtv(T(c.close))} <span>${d >= 0 ? "+" : "−"}${(o.fmtD || o.fmt)(Math.abs(d))} (${d >= 0 ? "+" : "−"}${f2(p)}${NB}%)</span></span>`;
-    L2.innerHTML = `<span class="pc__ti">Volumen</span><span class="pc__v" style="--c:${col}">${v != null ? (o.fmtVol || ((x) => f2(x)))(v) : "—"}</span>`;
+    L2.innerHTML = `<span class="pc__ti">${tr("Volume")}</span><span class="pc__v" style="--c:${col}">${v != null ? (o.fmtVol || ((x) => f2(x)))(v) : "—"}</span>`;
   }
   chart.subscribeCrosshairMove(p => { S.hover = p.time ? S.map.get(p.time) || null : null; legend(); });
 

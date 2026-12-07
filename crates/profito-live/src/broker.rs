@@ -34,7 +34,7 @@ fn failed(msg: impl std::fmt::Display) -> BrokerError {
     BrokerError::Failed(msg.to_string())
 }
 fn net(e: impl std::fmt::Display) -> BrokerError {
-    BrokerError::Failed(format!("Sin conexión con Solana: {e}"))
+    BrokerError::Failed(format!("No connection to Solana: {e}"))
 }
 
 impl LiveBroker {
@@ -45,7 +45,7 @@ impl LiveBroker {
         LiveLimits::new(&self.svc.cfg.live)
     }
     fn wallet(&self) -> Result<Arc<Wallet>, BrokerError> {
-        self.svc.wallet.require().map_err(|_| blocked("La wallet está bloqueada: desbloquéala para operar con dinero real"))
+        self.svc.wallet.require().map_err(|_| blocked("The wallet is locked: unlock it to trade with real money"))
     }
 
     /// Mint program + decimals, and the wallet's token account and balance for it.
@@ -66,7 +66,7 @@ impl LiveBroker {
         let lim = self.limits();
         let slip = lim.slippage_bps(side, urgency, attempt);
         let quote = self.svc.jup.quote(&input.mint, &output.mint, amount_raw, slip).await.map_err(|e| match e {
-            JupError::NoRoute(m) => failed(format!("Jupiter no encuentra ruta ({m})")),
+            JupError::NoRoute(m) => failed(format!("Jupiter finds no route ({m})")),
             other => failed(other),
         })?;
         lim.check_quote(&quote, slip).map_err(blocked)?;
@@ -77,20 +77,20 @@ impl LiveBroker {
 
         // 1. the guard, before any further work
         let pol = lim.policy();
-        me.check_transaction(&built.tx, &pol).map_err(|e| blocked(format!("Bloqueada por seguridad: {e}")))?;
+        me.check_transaction(&built.tx, &pol).map_err(|e| blocked(format!("Blocked for safety: {e}")))?;
 
         // 2. simulate and compare the outcome with the quote (only our balances may move, as quoted)
         let sol_before = rpc.balance_lamports(&me.address()).await.map_err(net)?;
         let sim = rpc.simulate(&built.tx, &[me.address(), input.account.clone(), output.account.clone()]).await.map_err(net)?;
         if let Some(err) = &sim.err {
-            return Err(failed(format!("La simulación falló, no se envía nada: {}", err.to_string().chars().take(140).collect::<String>())));
+            return Err(failed(format!("The simulation failed, nothing is sent: {}", err.to_string().chars().take(140).collect::<String>())));
         }
         let before = Before { sol: sol_before, token_in: input.before, token_out: output.before };
         let after = After { sol: sim.lamports.first().copied().flatten(), token_in: sim.token_amounts.get(1).copied().flatten(), token_out: sim.token_amounts.get(2).copied().flatten() };
-        lim.check_effects(&quote, &before, &after).map_err(|e| blocked(format!("Bloqueada por seguridad: {e}")))?;
+        lim.check_effects(&quote, &before, &after).map_err(|e| blocked(format!("Blocked for safety: {e}")))?;
 
         // 3. sign (the guard runs again inside) and send
-        let signed = me.sign_transaction(&built.tx, &pol).map_err(|e| blocked(format!("Bloqueada por seguridad: {e}")))?;
+        let signed = me.sign_transaction(&built.tx, &pol).map_err(|e| blocked(format!("Blocked for safety: {e}")))?;
         let timeout = Duration::from_secs(self.svc.cfg.live.confirm_timeout_secs);
         send_and_confirm(rpc, &signed.bytes, built.last_valid_block_height, timeout, self.svc.poll).await.map_err(|e: TxFail| failed(e))?;
         Ok(signed.signature)
@@ -127,13 +127,13 @@ impl Broker for LiveBroker {
         let usd = lim.buy_usd(o.usd);
         let amount = usd_to_raw(usd);
         if amount == 0 {
-            return Err(blocked("Importe demasiado pequeño"));
+            return Err(blocked("Amount too small"));
         }
         let sol = rpc.balance_lamports(&me.address()).await.map_err(net)?;
         lim.check_sol_to_buy(sol).map_err(blocked)?;
         let usdc = self.leg(&rpc, &me, USDC_MINT).await?;
         if usdc.before < amount {
-            return Err(blocked(format!("USDC insuficiente en la wallet: hay {:.2} y la compra es de {:.2}", raw_to_usd(usdc.before), usd)));
+            return Err(blocked(format!("Not enough USDC in the wallet: you have {:.2} and the buy is {:.2}", raw_to_usd(usdc.before), usd)));
         }
         let coin = self.leg(&rpc, &me, &o.coin.mint).await?;
         let sig = self.swap(&rpc, &me, Side::Buy, Urgency::Normal, 0, &usdc, &coin, amount, true).await?;
@@ -157,7 +157,7 @@ impl Broker for LiveBroker {
         let addr = me.address();
         let sol = rpc.balance_lamports(&addr).await.map_err(net)?;
         lim.check_sol_to_sell(sol).map_err(blocked)?;
-        let mut last_err = failed("No se pudo vender");
+        let mut last_err = failed("Could not sell");
         for attempt in 0..=self.svc.cfg.live.sell_retries {
             let coin = self.leg(&rpc, &me, &o.coin.mint).await?;
             if coin.before == 0 {
