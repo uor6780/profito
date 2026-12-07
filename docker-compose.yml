@@ -7,7 +7,7 @@
 # Paper mode (simulated money) is the default. Real money is switched on only from the app, with a typed confirmation.
 services:
   profito:
-    image: ghcr.io/owner/profito:latest        # replace "owner" with the repository owner; or: build: .
+    image: ghcr.io/uor6780/profito:latest   # or: build: .
     # build: .
     container_name: profito
     restart: unless-stopped

@@ -5,7 +5,7 @@ name: release
 #   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD   updater signature (required: without them no updates)
 #   Optional Apple signing + notarization (off unless the repository VARIABLE APPLE_SIGNING is "true"):
 #   APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
-# The updater reads latest.json from the repository in tauri.conf.json (apps/desktop): replace OWNER/profito there.
+# The updater reads latest.json from the repository in tauri.conf.json (apps/desktop): replace uor6780/profito there.
 #   Android (.apk), signed with your own keystore: ANDROID_KEYSTORE_BASE64 (the .jks file, base64), ANDROID_KEYSTORE_PASSWORD,
 #   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD. Without them the APK is still built but not signed and not attached to the release.
 #   Docker image: pushed to ghcr.io/<owner>/<repo> with the built-in GITHUB_TOKEN (no extra secret).

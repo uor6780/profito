@@ -77,11 +77,11 @@ Every release contains `SHA256SUMS.txt` and GitHub build attestations.
 
 ```sh
 shasum -a 256 Profito_0.2.0_aarch64.dmg          # compare with SHA256SUMS.txt (Windows: certutil -hashfile <file> SHA256)
-gh attestation verify Profito_0.2.0_aarch64.dmg --repo OWNER/profito
+gh attestation verify Profito_0.2.0_aarch64.dmg --repo uor6780/profito
 ```
 
 The Android `.apk` is signed with the project's own key (the file `SHA256SUMS.txt` lists it too). The Docker image is
-`ghcr.io/OWNER/profito`: pin it by digest (`@sha256:...`) if you want to be sure which build you run.
+`ghcr.io/uor6780/profito`: pin it by digest (`@sha256:...`) if you want to be sure which build you run.
 
 Only download from this repository's Releases page. Clones and look-alike sites with the name Profito are not ours (see TRADEMARKS.md).
 

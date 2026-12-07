@@ -63,7 +63,7 @@ El tráfico va cifrado por WireGuard aunque la dirección sea `http://`. En un s
 
 ## Android
 
-El APK de la página de [Releases](https://github.com/OWNER/profito/releases/latest) es el mismo mando, en una app. No lleva agentes dentro
+El APK de la página de [Releases](https://github.com/uor6780/profito/releases/latest) es el mismo mando, en una app. No lleva agentes dentro
 (un móvil se duerme y Android cierra las apps en segundo plano: el bot dejaría de vigilar tus monedas): déjalos en el ordenador o en un
 servidor. Verifica la descarga con `SHA256SUMS.txt`. Instálalo permitiendo "instalar apps de esta fuente"; no está en Google Play.
 

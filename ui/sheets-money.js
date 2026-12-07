@@ -298,7 +298,7 @@ F.trade = (t) => {
   sheet.open({ title: `Venta ${esc(t.coin.t)}`, body: `<div class="coinrow">${coinImg(t.coin)}<div><b>${esc(t.coin.t)}</b><small>${A.dlong(t.closedAt)}</small></div></div>
       <div class="receipt">${kv("Pagaste", usd(t.cost))}${kv("Recibiste", usd(t.proceeds != null ? t.proceeds : t.cost + t.usd))}${kv("Resultado neto", delta(t.usd, A.susd(t.usd)))}${kv("Costes incluidos (estimado)", `≈ ${usd(t.cost * 0.06)}`)}${kv("Valor de mercado", `${A.mc(t.mc0)} → ${A.mc(t.mc1)}`)}</div>
       <p class="hint">${esc(reason)}</p>${t.trader && !t.manual ? `<p class="hint hint--sm">Aviso de ${esc(t.trader.handle)} · ${esc(t.trader.crit)}</p>` : ""}${t.buyTx || t.sellTx ? `<p class="hint hint--sm">${link(t.buyTx, "Compra en Solscan")} ${link(t.sellTx, "Venta en Solscan")}</p>` : ""}`,
-    foot: text("rp", "Reportar en GitHub"), mount: (b) => on(b, "rp", () => E.api("POST", "/api/open_url", { url: "https://github.com/OWNER/profito/issues" }).then((r) => { if (!r.ok) window.open("https://github.com/OWNER/profito/issues", "_blank", "noopener"); })) });
+    foot: text("rp", "Reportar en GitHub"), mount: (b) => on(b, "rp", () => E.api("POST", "/api/open_url", { url: "https://github.com/uor6780/profito/issues" }).then((r) => { if (!r.ok) window.open("https://github.com/uor6780/profito/issues", "_blank", "noopener"); })) });
 };
 
 /* ═════════════ Ajustes avanzados: modo, límites, RPC, logs ═════════════ */

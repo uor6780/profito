@@ -9,10 +9,10 @@
 <p align="center"><b>A free, open-source, passive memecoin bot that runs on your own computer, with your own wallet.</b></p>
 
 <p align="center">
-  <a href="https://github.com/OWNER/profito/releases/latest"><img alt="Descargar para macOS" src="https://img.shields.io/badge/Descargar-macOS-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/OWNER/profito/releases/latest"><img alt="Descargar para Windows" src="https://img.shields.io/badge/Descargar-Windows-000000?style=for-the-badge&logo=windows&logoColor=white"></a>
-  <a href="https://github.com/OWNER/profito/releases/latest"><img alt="Descargar para Linux" src="https://img.shields.io/badge/Descargar-Linux-000000?style=for-the-badge&logo=linux&logoColor=white"></a>
-  <a href="https://github.com/OWNER/profito/releases/latest"><img alt="Descargar para Android" src="https://img.shields.io/badge/Descargar-Android-000000?style=for-the-badge&logo=android&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para macOS" src="https://img.shields.io/badge/Descargar-macOS-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para Windows" src="https://img.shields.io/badge/Descargar-Windows-000000?style=for-the-badge&logo=windows&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para Linux" src="https://img.shields.io/badge/Descargar-Linux-000000?style=for-the-badge&logo=linux&logoColor=white"></a>
+  <a href="https://github.com/uor6780/profito/releases/latest"><img alt="Descargar para Android" src="https://img.shields.io/badge/Descargar-Android-000000?style=for-the-badge&logo=android&logoColor=white"></a>
   <a href="docs/VPS.md"><img alt="Docker" src="https://img.shields.io/badge/Descargar-Docker-000000?style=for-the-badge&logo=docker&logoColor=white"></a>
 </p>
 
@@ -34,10 +34,10 @@
 
 ## Install
 
-Download the file for your system from the [latest release](https://github.com/OWNER/profito/releases/latest):
+Download the file for your system from the [latest release](https://github.com/uor6780/profito/releases/latest):
 `.dmg` (macOS, Apple silicon and Intel), `.msi` / `.exe` (Windows), `.AppImage` / `.deb` (Linux), `.apk` (Android: the remote control only, no
 agents inside). **iPhone:** no app, open the QR link in Safari and "Añadir a pantalla de inicio" (a web app, free). **Server / VPS:**
-`docker compose up -d` with the image `ghcr.io/OWNER/profito` (amd64 and arm64), see [docs/VPS.md](docs/VPS.md); you pay your own server, Profito costs nothing.
+`docker compose up -d` with the image `ghcr.io/uor6780/profito` (amd64 and arm64), see [docs/VPS.md](docs/VPS.md); you pay your own server, Profito costs nothing.
 Check downloads against `SHA256SUMS.txt`
 (see [SECURITY.md](SECURITY.md)). The app updates itself from the same release page. Closing the window keeps Profito running in the
 tray (menu: Abrir, Pausar/Reanudar, Salir); "Abrir al iniciar sesión" is in Ajustes avanzados.
@@ -54,7 +54,7 @@ has not vetted the developer. Since macOS Sequoia, right-click > Open no longer 
 4. Next to "Profito fue bloqueado" click **Abrir igualmente** (Open Anyway), confirm with your password or Touch ID, then **Abrir**.
 
 You only do this once per install. Because this app can handle money, **verify the download** first: compare the SHA-256 with `SHA256SUMS.txt`
-and run `gh attestation verify <file> --repo OWNER/profito` (details in [SECURITY.md](SECURITY.md)). Or build it yourself (below).
+and run `gh attestation verify <file> --repo uor6780/profito` (details in [SECURITY.md](SECURITY.md)). Or build it yourself (below).
 Windows shows "Windows protegió su equipo" (SmartScreen): click "Más información" > "Ejecutar de todas formas".
 
 ## Build from source
@@ -83,7 +83,7 @@ The Android client (`apps/mobile`) and the Docker image are built only in CI (no
 
 Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: installers for every platform, the Android `.apk`, the multi-arch Docker image
 (GHCR), updater signatures and `latest.json`, SHA-256 checksums and build attestations. The updater signing key lives **outside** the repository; only its public half is in
-`apps/desktop/tauri.conf.json`, together with the one line to change for your repository (`OWNER/profito`). Secrets are referenced by name only
+`apps/desktop/tauri.conf.json`, together with the one line to change for your repository (`uor6780/profito`). Secrets are referenced by name only
 (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; Android: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`; Apple signing is optional and off by default).
 
 ## Licence

@@ -25,7 +25,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEUyQTMzRTAyNzQ2MjE0QjIKUldTeUZHSjBBajZqNGxTaDJBS2xJZG5nTFF0T0o2OWZoOEZtZUZSSWNqdElXSE5NVldsVHppalcK",
-      "endpoints": ["https://github.com/OWNER/profito/releases/latest/download/latest.json"]
+      "endpoints": ["https://github.com/uor6780/profito/releases/latest/download/latest.json"]
     }
   }
 }

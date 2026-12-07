@@ -13,16 +13,15 @@ You need Docker with the Compose plugin on the server (`curl -fsSL https://get.d
 
 ```sh
 mkdir profito && cd profito
-curl -fsSLO https://raw.githubusercontent.com/OWNER/profito/main/docker-compose.yml     # replace OWNER, or `git clone` the repository
+curl -fsSLO https://raw.githubusercontent.com/uor6780/profito/main/docker-compose.yml    # or `git clone` the repository
 mkdir -p secrets
 printf '%s' 'a long passphrase only you know' > secrets/wallet_passphrase.txt
 chmod 600 secrets/wallet_passphrase.txt
-sed -i 's/ghcr.io\/owner/ghcr.io\/OWNER/' docker-compose.yml                              # the image of the repository you trust
 docker compose up -d
 docker compose logs -f              # "Profito is up", paper mode
 ```
 
-* The image is `ghcr.io/OWNER/profito` (linux/amd64 and linux/arm64, built by CI from this repository). To build it yourself: `docker compose build`
+* The image is `ghcr.io/uor6780/profito` (linux/amd64 and linux/arm64, built by CI from this repository). To build it yourself: `docker compose build`
   after switching `image:` for `build: .`.
 * **The passphrase protects your wallet file** (`wallet.enc`, Argon2id + XChaCha20-Poly1305). A VPS has no keychain, so this is the headless
   way to keep the key. The daemon reads it from the Docker secret at start, so it can unlock the wallet unattended after a reboot.

@@ -34,7 +34,7 @@ default-members = [
 version = "0.2.1"
 edition = "2021"
 license = "Apache-2.0"
-repository = "https://github.com/OWNER/profito"
+repository = "https://github.com/uor6780/profito"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

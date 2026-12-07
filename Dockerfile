@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 FROM gcr.io/distroless/cc-debian12:nonroot
 LABEL org.opencontainers.image.title="Profito" \
       org.opencontainers.image.description="Open-source passive memecoin bot (paper mode by default), headless" \
-      org.opencontainers.image.source="https://github.com/OWNER/profito" \
+      org.opencontainers.image.source="https://github.com/uor6780/profito" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/profito /app/profito
 COPY --from=build /src/ui /app/ui
