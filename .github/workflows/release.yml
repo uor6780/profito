@@ -128,6 +128,9 @@ jobs:
         run: |
           npx --yes @tauri-apps/cli@2 android init --ci
           bash android/prepare.sh
+      - name: Install the tauri CLI locally (the Gradle build runs `npm run tauri`)
+        working-directory: apps/mobile
+        run: npm install --no-audit --no-fund
       - name: Build the APK (tauri android build --apk)
         working-directory: apps/mobile
         env:
