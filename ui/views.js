@@ -22,9 +22,9 @@ V.balance = () => {
 /* ───────── Band: offline / saldo bajo (one at a time) ───────── */
 V.band = () => {
   const b = $("#band"); let h = "", k = "";
-  const rem = document.body.hasAttribute("data-remote");
-  if (mode0 === "remote") { h = `<span>Conectado a tu ordenador</span><em>MacBook de casa</em>`; k = "remote"; }
-  else if (mode0 === "remote-off") { h = `<span>No encuentro tu ordenador. Ábrelo y conecta a la misma red.</span>`; k = "warn"; }
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  if (PF.REMOTE && E.disconnected) { h = `<span>${E.everConnected ? "No encuentro tu ordenador. Ábrelo y conecta a la misma red." : "Conectando con tu ordenador…"}</span>`; k = "warn"; }
+  else if (PF.REMOTE) { h = `<span>Conectado a tu ordenador</span><em>${esc(window.PFRemote.computer())}</em>`; k = "remote"; }
   else if (E.disconnected) { h = `<span>${E.everConnected ? "Sin conexión con Profito. Reintentando…" : "Conectando con Profito…"}</span>`; k = "warn"; }
   else if (E.offline) h = `<span>Sin precios de mercado: no compraremos hasta que vuelvan. Las ventas siguen.</span>`;
   b.hidden = !h; b.innerHTML = h; b.dataset.k = k; document.body.toggleAttribute("data-band", !!h);

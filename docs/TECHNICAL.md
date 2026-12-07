@@ -16,7 +16,7 @@ On a small machine the repo already limits builds to 2 jobs (`.cargo/config.toml
 `cargo build --release` gives a single `target/release/profito` binary; run it from this folder so it finds `ui/`,
 `profito.toml` and `callers.toml` (or pass `--ui-dir`, `--config`).
 
-Options: `--port 8787`, `--config profito.toml`, `--ui-dir ui`, `--paper` (force paper mode even if live was switched on: a safety valve). Logs: `RUST_LOG=debug`.
+Options: `--headless` (servers: encrypted-file wallet, no browser), `--bind <ip>`, `--passphrase-stdin`, `--remote`, `--port 8787`, `--config profito.toml`, `--ui-dir ui`, `--paper` (force paper mode even if live was switched on: a safety valve). Logs: `RUST_LOG=debug`.
 
 ### Optional: the AI decision (Typesafe)
 
@@ -139,6 +139,7 @@ callouts thresholds, the caller list, advisor/model, usage cap, RPC/WS. **Needs 
 | `profito-server` | the `profito` binary |
 | `ui/` | the single-page UI (v4.0 design), a client of the daemon |
 | `apps/desktop` | the desktop app (M4): Tauri 2 shell, the daemon runs in-process; tray, start at login, auto-update |
+| `apps/mobile` | the Android remote client (M5): Tauri 2 mobile shell around `ui/`, no daemon inside; built in CI |
 
 **Market data:** the free public [DexScreener API](https://docs.dexscreener.com/api/reference) (no key, ~300 requests/min).
 Prices refresh every ~1.5 s for held coins; near real time, not tick by tick. If it is unreachable at start,
@@ -161,7 +162,8 @@ M3 adds `GET|POST /api/callers` (toggle / upsert / remove), `GET|POST /api/strat
 - Live mode is single-wallet, USDC-denominated, Jupiter only; one chain operation at a time.
 - Card / Apple Pay: "Comprar" opens an external on-ramp in your browser (link in `profito.toml` > `[funding]`); Profito integrates no payment widget and takes no fee.
 - Keychain access is untested on Linux/Windows in CI; use the encrypted file store if the keychain fails.
-- The "connect phone" sheet is not wired yet (M5).
+- The phone remote is LAN HTTP unless you put a tunnel in front: see the threat model in [SECURITY.md](../SECURITY.md). Away from home needs Tailscale or Cloudflare Tunnel (docs/REMOTO.md); direct p2p with iroh is not built.
+- The Android app is a remote control only (no local agents: Android stops background apps). It is compiled only in CI.
 
 ## Tests
 
@@ -189,3 +191,19 @@ UI bundles Geist (SIL OFL 1.1) and TradingView lightweight-charts (Apache-2.0); 
   `POST /api/setup/open` (fixed targets: `typesafe`, `helius`, `onramp`), `POST /api/setup/finish`. The AI key uses `POST /api/ai/key`
   (checked with `GET /v1/models`). None of them can create an account or spend money.
 - `[funding] onramp_url` in `profito.toml`: the external on-ramp opened by "Comprar" (`{address}` is replaced by your public address).
+
+## Server, phone remote, Android (M5)
+
+- **Headless:** see [VPS.md](VPS.md). Environment: `PROFITO_BIND`, `PROFITO_PORT`, `PROFITO_DATA_DIR`, `PROFITO_DEFAULTS_DIR`, `PROFITO_REMOTE`, `PROFITO_PUBLIC_URL`,
+  `PROFITO_WALLET_PASSPHRASE_FILE`, `PROFITO_WALLET_PASSPHRASE`. Subcommands: `profito pair`, `profito healthcheck`.
+- **Two listeners:** the desktop one (`server.port`, loopback, everything) and the phone one (`[remote] port`, default 8788, opened only while "Conectar móvil" is on).
+  The phone router is separate code (`profito-api/src/remote.rs`): static UI with the PWA manifest, `POST /r/pair`, and the signed allow-list below.
+- **Desktop endpoints (loopback, `X-Profito`):** `GET /api/remote` (state, devices), `POST /api/remote/enable` (`{"enabled":bool}`), `POST /api/remote/pair` (new QR: `url`, `qr`, `expiresInSecs`),
+  `POST /api/remote/cancel_pair`, `POST /api/remote/revoke` (`{"id"}`). The switch and the paired devices are stored in the database (`remote.enabled`, `remote.devices`: only `SHA-256(device key)`).
+- **Phone endpoints (signed with the device key):** `GET /api/health|state`, `POST /api/pause|resume|sell_all|sell/:id|risk`, `GET /ws` (signed in its URL), `GET /api/remote/me`, `POST /api/remote/disconnect`.
+  Anything else under `/api/` is `403 {"code":"desktop_only"}`. Headers: `X-P-Device`, `X-P-Ts` (ms), `X-P-Nonce`, `X-P-Sig`; the answer carries `X-P-Time` so a phone with a wrong clock can correct itself.
+  The protocol is documented at the top of `remote.rs` and `ui/remote.js`; `crates/profito-api/tests/remote-vectors.json` pins both implementations to the same values.
+- **Settings `[remote]`:** `enabled`, `port`, `bind`, `public_url`, `pairing_secs`, `max_devices`, `computer_name`, `client_ip_header`.
+- **Tests:** unit tests for signing, replay, clock skew, lockout, pairing (single use, expiry, burn), device limits; router tests for the allow-list and the desktop-only refusals;
+  `node crates/profito-api/tests/remote_js.test.js` (the phone's JavaScript against Node's crypto and the shared vectors); `scripts/smoke-phone.sh` runs the real daemon and a simulated phone over the LAN address.
+- **Android:** `apps/mobile` + `.github/workflows/release.yml` job `android` (`tauri android init`, `android/prepare.sh`, `tauri android build --apk`, signed with `apksigner` from keystore secrets).

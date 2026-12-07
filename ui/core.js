@@ -8,13 +8,14 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 
 /* ───────── session. Demo = only with #demo (shows the ribbon). ?s= picks a demo-like state for review. ───────── */
 const qs = new URLSearchParams(location.search), isDemo = location.hash === "#demo";
-const mode = qs.get("s") || "live";            /* live (daemon) | new (empty first-run look) | remote | remote-off */
+const mode = qs.get("s") || "live";            /* live (daemon) | new (empty first-run look) | remote (the phone remote, also the Android app) */
 const LIVE = mode !== "new";
-const REMOTE = mode.startsWith("remote");        /* phone layout: same page, controlling the computer */
+const REMOTE = !!window.PROFITO_REMOTE || mode === "remote";   /* phone layout: same page, controlling the computer (the phone listener sets PROFITO_REMOTE) */
+if (mode === "remote") window.PROFITO_REMOTE = true;
 if (REMOTE) document.body.dataset.remote = ""; else document.body.dataset.chrome = "";
 
 const E = window.PFE();
-const S = { running: LIVE, tab: "closed", chart: null, pending: [], away: mode === "away", cap: 5, phone: REMOTE ? { name: "este móvil", ts: Date.now() } : null };
+const S = { running: LIVE, tab: "closed", chart: null, pending: [], away: mode === "away", cap: 5, phone: null };   /* desktop: the paired phones, polled from /api/remote (sheets-remote.js) */
 const DAY = 864e5, nextTs = 0;
 let rid = 20930;
 const newId = () => "PF-" + ++rid;
@@ -55,5 +56,5 @@ const sheet = (() => {
   return { open, close, box, tag: () => tag, isOpen: () => root.dataset.open === "true", later(fn, ms) { const t = setTimeout(fn, ms); timers.push(t); return t; } };
 })();
 
-window.PF = { A, NB, $, $$, store, mode, isDemo, LIVE, E, S, DAY, nextTs, newId, delta, nameOf, chip, coinImg, avatarImg, ts, kv, eur, parseAmt, toast, sheet, V: {}, F: {} };
+window.PF = { A, NB, $, $$, store, mode, isDemo, LIVE, REMOTE, E, S, DAY, nextTs, newId, delta, nameOf, chip, coinImg, avatarImg, ts, kv, eur, parseAmt, toast, sheet, V: {}, F: {} };
 })();

@@ -1,0 +1,21 @@
+[package]
+name = "profito-mobile"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Profito for Android: the web UI as a remote control for your computer (no daemon inside, no servers of ours)"
+
+[lib]
+name = "profito_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[[bin]]
+name = "profito-mobile"
+path = "src/main.rs"

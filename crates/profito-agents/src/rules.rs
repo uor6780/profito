@@ -66,10 +66,10 @@ pub fn decide_exit(p: &Position, x: &ExitCfg, now: Ms) -> Option<(SellReason, St
         return Some((SellReason::StopLoss, format!("Cae {} % desde la compra · corta la pérdida", pct(-mv))));
     }
     if mv >= x.take_profit {
-        return Some((SellReason::TakeProfit, format!("Llegó al objetivo · asegura {} % neto", signed(p.pnl))));
+        return Some((SellReason::TakeProfit, format!("Llegó al objetivo · {}", net_outcome(p.pnl))));
     }
     if p.peak_move_pct() >= x.trailing_arm && p.peak_price > 0.0 && p.last_price <= p.peak_price * (1.0 - x.trailing) {
-        return Some((SellReason::TrailingStop, format!("Retrocede {} % desde su máximo · asegura {} % neto", pct(x.trailing), signed(p.pnl))));
+        return Some((SellReason::TrailingStop, format!("Retrocede {} % desde su máximo · {}", pct(x.trailing), net_outcome(p.pnl))));
     }
     if p.age_ms(now) >= x.max_hold_ms {
         return Some((SellReason::Timeout, format!("{} min sin despegar · libera el dinero", x.max_hold_ms / 60_000)));
@@ -77,8 +77,17 @@ pub fn decide_exit(p: &Position, x: &ExitCfg, now: Ms) -> Option<(SellReason, St
     None
 }
 
-fn signed(x: f64) -> String {
-    format!("{}{:.1}", if x >= 0.0 { "+" } else { "−" }, x.abs() * 100.0).replace('.', ",")
+/// What the sale leaves you with, net of fees and slippage, in words that match the sign: a win "asegura +4,2 %",
+/// a net loss (fees can turn a small gain into one) "sale con pérdida de 1,5 %", never "asegura -1,5 %".
+fn net_outcome(pnl: f64) -> String {
+    let n = format!("{:.1}", pnl.abs() * 100.0).replace('.', ",");
+    if pnl >= 0.0005 {
+        format!("asegura +{n} % neto")
+    } else if pnl <= -0.0005 {
+        format!("sale con pérdida de {n} % neto")
+    } else {
+        "sale sin ganancia ni pérdida (neto)".to_string()
+    }
 }
 
 /// One-line, data-driven note for a "watching" feed row.
@@ -144,6 +153,29 @@ mod tests {
         let mut p = pos(1.0);
         feed(&mut p, T0 + 5_000, 1.04, 50_000.0);
         assert!(decide_exit(&p, &x(), T0 + 5_000).is_none());
+    }
+
+    #[test]
+    fn net_outcome_wording_follows_the_sign() {
+        assert_eq!(net_outcome(0.042), "asegura +4,2 % neto");
+        assert_eq!(net_outcome(-0.015), "sale con pérdida de 1,5 % neto");
+        assert_eq!(net_outcome(-0.12), "sale con pérdida de 12,0 % neto");
+        assert_eq!(net_outcome(0.0), "sale sin ganancia ni pérdida (neto)");
+        for pnl in [0.2, -0.2, 0.0] {
+            let t = net_outcome(pnl);
+            assert!(!t.contains("+−") && !t.contains("+-") && !t.contains("asegura −"), "{t}");
+        }
+    }
+
+    #[test]
+    fn a_target_hit_that_nets_a_loss_does_not_claim_to_secure_a_gain() {
+        // the move reached the target but fees + slippage leave a small net loss
+        let mut p = pos(1.0);
+        feed(&mut p, T0 + 5_000, 1.12, 50_000.0);
+        p.pnl = -0.01;
+        let (r, t) = decide_exit(&p, &x(), T0 + 5_000).unwrap();
+        assert_eq!(r, SellReason::TakeProfit);
+        assert!(t.contains("pérdida de 1,0 %") && !t.contains("asegura"), "{t}");
     }
 
     #[test]

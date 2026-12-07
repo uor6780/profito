@@ -24,6 +24,30 @@ jobs:
       - run: cargo build --locked
       - run: cargo test --locked
       - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Phone remote (JavaScript side agrees with the Rust side)
+        run: node crates/profito-api/tests/remote_js.test.js
+      - name: Phone remote smoke test (real daemon, simulated phone over the LAN address)
+        run: ./scripts/smoke-phone.sh
+
+  docker:
+    name: Dockerfile + compose
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+      - run: mkdir -p secrets && echo "ci-only" > secrets/wallet_passphrase.txt && docker compose config --quiet
+      - name: Build the image (amd64) to prove the Dockerfile works
+        run: docker build -t profito:ci .
+      - name: Smoke test the container (healthcheck + non-root + loopback-only Host)
+        run: |
+          docker run -d --name p -p 127.0.0.1:18787:8787 profito:ci --simulated --paper
+          for i in $(seq 1 30); do curl -fs http://127.0.0.1:18787/api/health && break; sleep 1; done
+          curl -fs http://127.0.0.1:18787/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.com' http://127.0.0.1:18787/api/health)" = 403
+          docker exec p /app/profito healthcheck
+          docker inspect -f '{{.Config.User}}' p | grep -q 65532
 
   desktop:
     name: desktop shell compiles (${{ matrix.os }})
@@ -41,7 +65,7 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libxdo-dev libssl-dev
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --locked -p profito-desktop
+      - run: cargo check --locked -p profito-desktop -p profito-mobile
 
   audit:
     name: dependency audit

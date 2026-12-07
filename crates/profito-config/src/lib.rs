@@ -325,6 +325,34 @@ impl Default for ServerCfg {
     }
 }
 
+/// Phone remote (M5). Off by default: nothing listens on the network until the user enables "Conectar móvil".
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct RemoteCfg {
+    /// Start the phone-remote listener at launch (the app's "Conectar móvil" switch is remembered separately).
+    pub enabled: bool,
+    /// Port of the remote listener (the loopback UI keeps `server.port`).
+    pub port: u16,
+    /// Address the remote listener binds to. `0.0.0.0` = every network interface (your LAN).
+    pub bind: String,
+    /// Address phones should use, if the computer's own LAN address is not it (VPS, Tailscale name, tunnel). `https://...` works.
+    pub public_url: Option<String>,
+    /// How long a pairing QR stays valid.
+    pub pairing_secs: u64,
+    /// Most phones paired at once.
+    pub max_devices: usize,
+    /// Name shown on the phone ("Conectado a ..."). Default: the computer's name.
+    pub computer_name: Option<String>,
+    /// Behind a tunnel or reverse proxy on this same machine every request comes from 127.0.0.1: name the header that carries the real
+    /// client address (`cf-connecting-ip`, `x-forwarded-for`) so rate limits and lockouts are per client. Only honoured for peers on loopback.
+    pub client_ip_header: Option<String>,
+}
+impl Default for RemoteCfg {
+    fn default() -> Self {
+        Self { enabled: false, port: 8788, bind: "0.0.0.0".into(), public_url: None, pairing_secs: 120, max_devices: 5, computer_name: None, client_ip_header: None }
+    }
+}
+
 /// Hard ceiling for any slippage setting. Code clamps to it whatever the file says.
 pub const HARD_MAX_SLIPPAGE_BPS: u32 = 2500;
 
@@ -448,6 +476,7 @@ pub struct Config {
     pub diversity: DiversityCfg,
     pub usage: UsageCfg,
     pub funding: FundingCfg,
+    pub remote: RemoteCfg,
 }
 
 impl Config {
@@ -467,6 +496,11 @@ impl Config {
     pub fn validate(&self) -> Result<(), ConfigError> {
         let bad = |m: &str| Err(ConfigError::Invalid(m.into()));
         if !self.funding.onramp_url.starts_with("https://") { return bad("funding.onramp_url must start with https://"); }
+        if self.remote.port == 0 || self.remote.port == self.server.port { return bad("remote.port must be a free port different from server.port"); }
+        if !(10..=3600).contains(&self.remote.pairing_secs) { return bad("remote.pairing_secs must be between 10 and 3600"); }
+        if self.remote.max_devices == 0 || self.remote.max_devices > 20 { return bad("remote.max_devices must be between 1 and 20"); }
+        if self.remote.bind.parse::<std::net::IpAddr>().is_err() { return bad("remote.bind must be an IP address such as 0.0.0.0"); }
+        if let Some(u) = &self.remote.public_url { if !(u.starts_with("http://") || u.starts_with("https://")) { return bad("remote.public_url must start with http:// or https://"); } }
         let frac = |x: f64| x > 0.0 && x <= 1.0;
         if self.paper.starting_cash_usd <= 0.0 { return bad("paper.starting_cash_usd must be > 0"); }
         if !(0.0..=2000.0).contains(&self.paper.fee_bps) || !(0.0..=5000.0).contains(&self.paper.slippage_bps) { return bad("paper.fee_bps / slippage_bps out of range"); }
@@ -515,6 +549,19 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_phone_remote_is_off_by_default_and_validated() {
+        let d = Config::default();
+        assert!(!d.remote.enabled, "nothing listens on the network unless the user asks");
+        assert_eq!((d.remote.port, d.remote.pairing_secs, d.remote.max_devices), (8788, 120, 5));
+        assert!(Config::parse("[remote]\nenabled = true\nport = 9000\npublic_url = \"https://p.example.com\"", "t").is_ok());
+        for bad in ["[remote]\nport = 8787", "[remote]\nbind = \"not-an-ip\"", "[remote]\npairing_secs = 1", "[remote]\nmax_devices = 0", "[remote]\npublic_url = \"ftp://x\""] {
+            assert!(Config::parse(bad, "t").is_err(), "{bad}");
+        }
+        // the shipped profito.toml still parses (the [remote] section is all comments)
+        assert!(Config::parse(include_str!("../../../profito.toml"), "profito.toml").is_ok());
+    }
 
     #[test]
     fn risk_levels_are_10_20_30() {

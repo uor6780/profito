@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The remote client talks to YOUR computer on your home network, by its LAN address (http://192.168.x.x:8788): plain HTTP,
+  which Android blocks by default. Android cannot allow "any private address" by name, so cleartext is allowed for the app.
+  What this does and does not protect is explained in SECURITY.md: every request is signed with this phone's key and the app
+  ships no analytics and talks to no other server. Prefer an https:// address (Tailscale / Cloudflare Tunnel, docs/REMOTO.md).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

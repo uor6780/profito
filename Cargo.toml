@@ -12,9 +12,11 @@ members = [
   "crates/profito-api",
   "crates/profito-server",
   "apps/desktop",
+  "apps/mobile",
 ]
 # `cargo build` / `cargo test` at the root stay light (daemon only). The desktop shell builds with
-# `cargo build -p profito-desktop` or `cargo tauri build` (inside apps/desktop).
+# `cargo build -p profito-desktop` or `cargo tauri build` (inside apps/desktop). The Android remote client (apps/mobile)
+# is built by CI with `tauri android build`; locally `cargo check -p profito-mobile` is enough.
 default-members = [
   "crates/profito-config",
   "crates/profito-core",
@@ -29,7 +31,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "Apache-2.0"
 repository = "https://github.com/OWNER/profito"

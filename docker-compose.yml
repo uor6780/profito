@@ -1,0 +1,48 @@
+# Profito on a server (Hetzner, any VPS) or on your own machine. You pay your VPS; Profito costs nothing.
+# Setup in docs/VPS.md. In short:
+#   1. mkdir -p secrets && printf '%s' 'a long passphrase of your own' > secrets/wallet_passphrase.txt && chmod 600 secrets/wallet_passphrase.txt
+#   2. docker compose up -d
+#   3. from your computer:  ssh -L 8787:127.0.0.1:8787 you@your-server   then open http://127.0.0.1:8787  (create the wallet there,
+#      typing the SAME passphrase as in step 1)
+# Paper mode (simulated money) is the default. Real money is switched on only from the app, with a typed confirmation.
+services:
+  profito:
+    image: ghcr.io/owner/profito:latest        # replace "owner" with the repository owner; or: build: .
+    # build: .
+    container_name: profito
+    restart: unless-stopped
+    ports:
+      # Both ports are published to the server's loopback ONLY. Reach the UI with an SSH tunnel; give the phone remote HTTPS
+      # with Tailscale / Cloudflare Tunnel / Caddy in front of 8788 (docs/VPS.md, docs/REMOTO.md). Never publish them to 0.0.0.0.
+      - "127.0.0.1:8787:8787"
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - profito-config:/config                 # profito.toml, callers.toml (defaults are copied on the first start)
+      - profito-data:/data                     # database and the encrypted wallet (wallet.enc)
+    environment:
+      PROFITO_WALLET_PASSPHRASE_FILE: /run/secrets/wallet_passphrase
+      # PROFITO_REMOTE: "1"                    # start the phone remote at launch (or use `docker exec profito /app/profito pair`)
+      # PROFITO_PUBLIC_URL: "https://profito.example.com"   # the HTTPS address phones will open (tunnel / reverse proxy)
+      # TYPESAFE_API_KEY: "..."                # or paste it in the app (stored encrypted in /data)
+    secrets:
+      - wallet_passphrase
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+secrets:
+  wallet_passphrase:
+    file: ./secrets/wallet_passphrase.txt
+
+volumes:
+  profito-config:
+  profito-data:

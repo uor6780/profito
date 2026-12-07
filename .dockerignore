@@ -1,0 +1,12 @@
+target
+**/target
+.git
+.github
+apps/desktop/gen
+apps/mobile/gen
+docs/screenshot.png
+**/node_modules
+secrets
+.env
+*.enc
+*.sqlite*

@@ -22,6 +22,9 @@
 //! * `GET/POST /api/settings`                RPC endpoint, limits shown read-only
 //! * `POST /api/mode`                        paper <-> live (live needs the explicit confirmation text)
 //!
+//! Phone remote (M5): `GET /api/remote` · `POST /api/remote/enable|pair|cancel_pair|revoke` (loopback, for the "Conectar móvil" sheet);
+//! the phone itself talks to a different, signed and allow-listed router (`remote_router`, see the `remote` module).
+//!
 //! Security: the daemon binds to loopback by default; every request must carry a loopback `Host`, and a
 //! browser `Origin` must match it (blocks other web pages from driving your bot via localhost). Endpoints that
 //! can move money or show the phrase also need the `X-Profito: 1` header, which no other web page can send.
@@ -29,10 +32,14 @@
 mod admin;
 mod app_bridge;
 mod money_api;
+mod remote;
 mod setup;
 
 pub use admin::{Admin, LogRing, SETTING_SEED};
 pub use app_bridge::{AppBridge, AppCmd, UpdateInfo};
+pub use remote::{lan_ip, qr_json, qr_text, serve_remote, Remote};
+#[doc(hidden)]
+pub use remote::{b64, canonical, check_proof, make_proof, pair_request, sha256, unb64};
 
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Path, Request, State};
@@ -61,6 +68,8 @@ pub struct AppState {
     pub port: u16,
     pub svc: Arc<Services>,
     pub admin: Arc<Admin>,
+    pub remote: Arc<Remote>,
+    pub ui_dir: Option<PathBuf>,
 }
 
 /// Is this `Host` header a loopback address on our port?
@@ -110,8 +119,9 @@ pub(crate) fn sensitive(h: &HeaderMap) -> Result<(), Response> {
     }
 }
 
-pub fn router(engine: Engine, port: u16, ui_dir: Option<PathBuf>, svc: Arc<Services>, admin: Arc<Admin>) -> Router {
-    let st = AppState { engine, port, svc, admin };
+/// The two routers of the daemon: the desktop one (loopback only, everything) and the phone one (LAN, signed, short allow-list).
+pub fn router(engine: Engine, port: u16, ui_dir: Option<PathBuf>, svc: Arc<Services>, admin: Arc<Admin>, remote: Arc<Remote>) -> Router {
+    let st = AppState { engine, port, svc, admin, remote, ui_dir: ui_dir.clone() };
     let api = Router::new()
         .route("/api/health", get(health))
         .route("/api/state", get(state))
@@ -123,6 +133,7 @@ pub fn router(engine: Engine, port: u16, ui_dir: Option<PathBuf>, svc: Arc<Servi
         .merge(money_api::routes())
         .merge(admin::routes())
         .merge(setup::routes())
+        .merge(remote::desktop_routes())
         .route("/ws", get(ws));
     let app = match ui_dir {
         Some(d) => api.fallback_service(ServeDir::new(d).append_index_html_on_directories(true)),
@@ -131,21 +142,27 @@ pub fn router(engine: Engine, port: u16, ui_dir: Option<PathBuf>, svc: Arc<Servi
     app.layer(middleware::from_fn_with_state(st.clone(), guard)).with_state(st)
 }
 
-async fn health(State(st): State<AppState>) -> Json<Value> {
+/// The router the phone listener serves (see `serve_remote`). Same engine, other rules.
+pub fn remote_router(engine: Engine, port: u16, ui_dir: Option<PathBuf>, svc: Arc<Services>, admin: Arc<Admin>, remote: Arc<Remote>) -> Router {
+    let st = AppState { engine, port, svc, admin, remote, ui_dir: ui_dir.clone() };
+    remote::remote_router(st, ui_dir)
+}
+
+pub(crate) async fn health(State(st): State<AppState>) -> Json<Value> {
     Json(json!({"ok": true, "mode": st.engine.hub().mode().key()}))
 }
-async fn state(State(st): State<AppState>) -> Json<Value> {
+pub(crate) async fn state(State(st): State<AppState>) -> Json<Value> {
     Json(serde_json::to_value(st.engine.hub().snapshot()).unwrap_or(Value::Null))
 }
-async fn pause(State(st): State<AppState>) -> Json<Value> {
+pub(crate) async fn pause(State(st): State<AppState>) -> Json<Value> {
     st.engine.pause();
     Json(json!({"ok": true}))
 }
-async fn resume(State(st): State<AppState>) -> Json<Value> {
+pub(crate) async fn resume(State(st): State<AppState>) -> Json<Value> {
     st.engine.resume();
     Json(json!({"ok": true}))
 }
-async fn sell_all(State(st): State<AppState>, h: HeaderMap) -> Response {
+pub(crate) async fn sell_all(State(st): State<AppState>, h: HeaderMap) -> Response {
     // In live mode this signs real swaps: same protection as a withdrawal.
     if st.engine.hub().mode() == profito_core::Mode::Live {
         if let Err(r) = sensitive(&h) {
@@ -154,7 +171,7 @@ async fn sell_all(State(st): State<AppState>, h: HeaderMap) -> Response {
     }
     Json(json!({"ok": true, "sold": st.engine.sell_all().await})).into_response()
 }
-async fn sell(State(st): State<AppState>, h: HeaderMap, Path(id): Path<u64>) -> Response {
+pub(crate) async fn sell(State(st): State<AppState>, h: HeaderMap, Path(id): Path<u64>) -> Response {
     if st.engine.hub().mode() == profito_core::Mode::Live {
         if let Err(r) = sensitive(&h) {
             return r;
@@ -168,10 +185,10 @@ async fn sell(State(st): State<AppState>, h: HeaderMap, Path(id): Path<u64>) -> 
     }
 }
 #[derive(Deserialize)]
-struct RiskBody {
+pub(crate) struct RiskBody {
     level: String,
 }
-async fn risk(State(st): State<AppState>, Json(b): Json<RiskBody>) -> Response {
+pub(crate) async fn risk(State(st): State<AppState>, Json(b): Json<RiskBody>) -> Response {
     match RiskLevel::from_key(&b.level) {
         Some(l) => {
             st.engine.set_level(l);
@@ -190,7 +207,7 @@ fn text(e: &Event) -> Message {
 }
 
 /// Snapshot first, then every event. A client that falls behind gets a fresh snapshot instead.
-async fn pump(st: AppState, mut sock: WebSocket) {
+pub(crate) async fn pump(st: AppState, mut sock: WebSocket) {
     let hub = st.engine.hub().clone();
     let mut rx = hub.subscribe(); // subscribe before the snapshot so nothing is missed
     if sock.send(text(&Event::Snapshot { snapshot: Box::new(hub.snapshot()) })).await.is_err() {
@@ -253,7 +270,7 @@ mod tests {
         let cfgm = profito_config::ConfigManager::for_tests(&dir, cfg, callers);
         let mut admin = Admin::new(cfgm, profito_core::Usage::new(store), profito_agents::Diversity::new(7), LogRing::new(), Arc::new(profito_wallet::MemoryStore::default()), Box::new(|| None));
         Arc::get_mut(&mut admin).unwrap().can_open_folder = false;
-        (router(e.clone(), 8787, None, svc, admin.clone()), e, admin, dir)
+        (router(e.clone(), 8787, None, svc, admin.clone(), Remote::new(None, profito_config::RemoteCfg { computer_name: Some("Test PC".into()), ..Default::default() })), e, admin, dir)
     }
     async fn app_with_helius(base: String) -> (Router, Engine, Arc<Admin>, std::path::PathBuf) {
         let cfg = profito_config::Config::default();
@@ -270,7 +287,7 @@ mod tests {
             a.can_open_folder = false;
             a.helius_base = base;
         }
-        (router(e.clone(), 8787, None, svc, admin.clone()), e, admin, dir)
+        (router(e.clone(), 8787, None, svc, admin.clone(), Remote::new(None, profito_config::RemoteCfg { computer_name: Some("Test PC".into()), ..Default::default() })), e, admin, dir)
     }
     async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>, sensitive: bool) -> (StatusCode, Value) {
         let mut b = Request::builder().method(method).uri(uri).header("host", "127.0.0.1:8787").header("origin", "http://127.0.0.1:8787");
@@ -285,6 +302,198 @@ mod tests {
         let mut b = Request::builder().method(method).uri(uri).header("host", host);
         if let Some(o) = origin { b = b.header("origin", o); }
         b.body(Body::empty()).unwrap()
+    }
+
+    // ───────── phone remote ─────────
+    use crate::remote::{b64, canonical, make_proof, pair_request, unb64};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    struct RemoteRig {
+        desktop: Router,
+        phone: Router,
+        remote: Arc<Remote>,
+        engine: Engine,
+        clock: Arc<AtomicU64>,
+    }
+    fn remote_rig() -> RemoteRig {
+        let cfg = profito_config::Config::default();
+        let hub = Hub::new(Default::default());
+        let engine = Engine::start(hub, Arc::new(NoMarket), Box::new(Never), Box::new(BuyerStrategy::new(Arc::new(RuleAdvisor))));
+        let store = Arc::new(profito_store::Store::open_memory().unwrap());
+        let svc = Services::new(Arc::new(cfg.clone()), store.clone(), profito_wallet::WalletManager::new(Arc::new(profito_wallet::MemoryStore::default()))).unwrap();
+        let dir = std::env::temp_dir().join(format!("profito-api-test-r-{}-{}", std::process::id(), profito_core::now_ms()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("index.html"), "<html><head><title>Profito</title></head><body>hi</body></html>").unwrap();
+        let cfgm = profito_config::ConfigManager::for_tests(&dir, cfg, vec![]);
+        let mut admin = Admin::new(cfgm, profito_core::Usage::new(store.clone()), profito_agents::Diversity::new(7), LogRing::new(), Arc::new(profito_wallet::MemoryStore::default()), Box::new(|| None));
+        Arc::get_mut(&mut admin).unwrap().can_open_folder = false;
+        let clock = Arc::new(AtomicU64::new(1_700_000_000_000));
+        let c2 = clock.clone();
+        let rcfg = profito_config::RemoteCfg { public_url: Some("http://192.168.1.50:8788/".into()), ..Default::default() };
+        let remote = Remote::with_clock(Some(store), rcfg, "MacBook de casa".into(), Box::new(move || c2.load(Ordering::SeqCst)));
+        let desktop = router(engine.clone(), 8787, Some(dir.clone()), svc.clone(), admin.clone(), remote.clone());
+        let phone = remote_router(engine.clone(), 8787, Some(dir), svc, admin, remote.clone());
+        RemoteRig { desktop, phone, remote, engine, clock }
+    }
+    async fn raw(app: &Router, req: Request<Body>) -> (StatusCode, HeaderMap, Value) {
+        let mut req = req;
+        req.extensions_mut().insert(axum::extract::ConnectInfo("10.0.0.7:5555".parse::<std::net::SocketAddr>().unwrap()));
+        let r = app.clone().oneshot(req).await.unwrap();
+        let (status, headers) = (r.status(), r.headers().clone());
+        let bytes = axum::body::to_bytes(r.into_body(), 10_000_000).await.unwrap();
+        (status, headers, serde_json::from_slice(&bytes).unwrap_or(Value::String(String::from_utf8_lossy(&bytes).into())))
+    }
+    /// What the phone sends for one signed call.
+    fn signed(rig: &RemoteRig, k: &[u8; 32], id: &str, method: &str, target: &str, body: Option<Value>, nonce: &str) -> Request<Body> {
+        let ts = rig.clock.load(Ordering::SeqCst).to_string();
+        let body = body.map(|b| b.to_string()).unwrap_or_default();
+        let proof = b64(&make_proof(k, &canonical(method, target, &ts, nonce, body.as_bytes())));
+        Request::builder().method(method).uri(target).header("x-p-device", id).header("x-p-ts", ts).header("x-p-nonce", nonce).header("x-p-sig", proof).header("content-type", "application/json").body(Body::from(body)).unwrap()
+    }
+    /// Desktop: switch on + QR; phone: scan it. Returns (device key, device id).
+    async fn pair_a_phone(rig: &RemoteRig) -> ([u8; 32], String) {
+        let (s, v) = call(&rig.desktop, "POST", "/api/remote/enable", Some(json!({"enabled": true})), true).await;
+        assert_eq!((s.as_u16(), v["enabled"].clone()), (200, json!(true)));
+        let (s, v) = call(&rig.desktop, "POST", "/api/remote/pair", None, true).await;
+        assert_eq!(s, 200, "{v}");
+        let url = v["url"].as_str().unwrap().to_string();
+        assert!(url.starts_with("http://192.168.1.50:8788/#p="), "LAN address + token in the fragment: {url}");
+        assert!(v["qr"]["size"].as_u64().unwrap() > 20);
+        let token = url.split("#p=").nth(1).unwrap();
+        let k = [11u8; 32];
+        let body = pair_request(token, "iPhone", &k).unwrap();
+        let req = Request::builder().method("POST").uri("/r/pair").header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
+        let (s, _, v) = raw(&rig.phone, req).await;
+        assert_eq!(s, 200, "{v}");
+        assert_eq!(v["computer"], "MacBook de casa");
+        (k, v["deviceId"].as_str().unwrap().to_string())
+    }
+
+    #[tokio::test]
+    async fn phone_pairs_then_controls_the_bot_with_signed_calls_only() {
+        let rig = remote_rig();
+        // before pairing: not enabled -> nothing works; the phone router answers 401 to anything under /api
+        let (s, _, _) = raw(&rig.phone, Request::builder().uri("/api/state").body(Body::empty()).unwrap()).await;
+        assert_eq!(s, 401);
+        let b = pair_request(&b64(&[1u8; 16]), "x", &[1u8; 32]).unwrap();
+        let (s, _, v) = raw(&rig.phone, Request::builder().method("POST").uri("/r/pair").header("content-type", "application/json").body(Body::from(b.to_string())).unwrap()).await;
+        assert_eq!((s.as_u16(), v["code"].clone()), (503, json!("off")));
+        // the desktop endpoints need the X-Profito header; a pairing QR needs the switch on
+        assert_eq!(call(&rig.desktop, "POST", "/api/remote/pair", None, true).await.0, 409);
+        assert_eq!(call(&rig.desktop, "POST", "/api/remote/enable", Some(json!({"enabled": true})), false).await.0, 403);
+
+        let (k, id) = pair_a_phone(&rig).await;
+        let (s, v) = call(&rig.desktop, "GET", "/api/remote", None, false).await;
+        assert_eq!((s.as_u16(), v["devices"][0]["name"].clone(), v["devices"].as_array().unwrap().len()), (200, json!("iPhone"), 1));
+        assert!(!v.to_string().contains(&b64(&k)) && !v.to_string().contains(&b64(&crate::remote::sha256(&k))), "no key material in the device list");
+
+        // signed read
+        let (s, h, v) = raw(&rig.phone, signed(&rig, &k, &id, "GET", "/api/state", None, "nonce00000001")).await;
+        assert_eq!(s, 200);
+        assert!(v["status"].is_object());
+        assert_eq!(h.get("x-p-time").unwrap().to_str().unwrap(), rig.clock.load(Ordering::SeqCst).to_string());
+        // an exact replay is refused
+        let (s, _, _) = raw(&rig.phone, signed(&rig, &k, &id, "GET", "/api/state", None, "nonce00000001")).await;
+        assert_eq!(s, 401);
+        // signed commands work
+        let (s, _, _) = raw(&rig.phone, signed(&rig, &k, &id, "POST", "/api/pause", None, "nonce00000002")).await;
+        assert_eq!(s, 200);
+        assert!(rig.engine.hub().snapshot().status.paused);
+        let (s, _, _) = raw(&rig.phone, signed(&rig, &k, &id, "POST", "/api/risk", Some(json!({"level": "fuerte"})), "nonce00000003")).await;
+        assert_eq!(s, 200);
+        let (s, _, v) = raw(&rig.phone, signed(&rig, &k, &id, "GET", "/api/remote/me", None, "nonce00000004")).await;
+        assert_eq!((s.as_u16(), v["computer"].clone()), (200, json!("MacBook de casa")));
+        // a tampered body no longer matches its signature
+        let mut req = signed(&rig, &k, &id, "POST", "/api/risk", Some(json!({"level": "suave"})), "nonce00000005");
+        *req.body_mut() = Body::from(json!({"level": "fuerte"}).to_string());
+        assert_eq!(raw(&rig.phone, req).await.0, 401);
+    }
+
+    #[tokio::test]
+    async fn money_and_secrets_are_desktop_only_even_for_a_paired_phone() {
+        let rig = remote_rig();
+        let (k, id) = pair_a_phone(&rig).await;
+        let mut n = 0;
+        for (m, p, body) in [
+            ("POST", "/api/withdraw/prepare", json!({"to": "x", "amount": 1})),
+            ("POST", "/api/withdraw/confirm", json!({})),
+            ("POST", "/api/mode", json!({"mode": "live", "confirm": "DINERO REAL"})),
+            ("POST", "/api/wallet/reveal", json!({"ack": "MOSTRAR FRASE"})),
+            ("POST", "/api/wallet/create", json!({})),
+            ("GET", "/api/wallet", json!(null)),
+            ("GET", "/api/money", json!(null)),
+            ("POST", "/api/settings", json!({"rpcUrl": "https://evil.example"})),
+            ("POST", "/api/ai/key", json!({"key": "k"})),
+            ("POST", "/api/open_url", json!({"url": "https://evil.example"})),
+            ("POST", "/api/remote/enable", json!({"enabled": false})),
+            ("POST", "/api/remote/pair", json!(null)),
+            ("POST", "/api/remote/revoke", json!({"id": "x"})),
+            ("GET", "/api/logs", json!(null)),
+        ] {
+            n += 1;
+            let (s, _, v) = raw(&rig.phone, signed(&rig, &k, &id, m, p, (!body.is_null()).then_some(body), &format!("nonce9{n:07}"))).await;
+            assert_eq!((s.as_u16(), v["code"].clone()), (403, json!("desktop_only")), "{m} {p}");
+        }
+        // and the phone cannot reach the loopback-only desktop router's endpoints without a signature either
+        let (s, _, _) = raw(&rig.phone, Request::builder().method("POST").uri("/api/mode").header("x-profito", "1").body(Body::empty()).unwrap()).await;
+        assert_eq!(s, 401, "the X-Profito header alone is worth nothing on the phone listener");
+    }
+
+    #[tokio::test]
+    async fn revoked_clock_skewed_and_unknown_phones_are_refused() {
+        let rig = remote_rig();
+        let (k, id) = pair_a_phone(&rig).await;
+        // clock: a phone 2 minutes fast is told the real time and can retry
+        let mut req = signed(&rig, &k, &id, "GET", "/api/state", None, "nonce00000001");
+        let late = (rig.clock.load(Ordering::SeqCst) + 120_000).to_string();
+        let proof = b64(&make_proof(&k, &canonical("GET", "/api/state", &late, "nonce00000001", b"")));
+        req.headers_mut().insert("x-p-ts", late.parse().unwrap());
+        req.headers_mut().insert("x-p-sig", proof.parse().unwrap());
+        let (s, _, v) = raw(&rig.phone, req).await;
+        assert_eq!((s.as_u16(), v["code"].clone(), v["serverTime"].clone()), (401, json!("stale"), json!(rig.clock.load(Ordering::SeqCst))));
+        // unknown device id
+        let (s, _, v) = raw(&rig.phone, signed(&rig, &k, "0000000000000000", "GET", "/api/state", None, "nonce00000002")).await;
+        assert_eq!((s.as_u16(), v["code"].clone()), (401, json!("unauthorized")));
+        // desktop revokes: the very next call fails
+        assert_eq!(raw(&rig.phone, signed(&rig, &k, &id, "GET", "/api/state", None, "nonce00000003")).await.0, 200);
+        let (s, v) = call(&rig.desktop, "POST", "/api/remote/revoke", Some(json!({"id": id})), true).await;
+        assert_eq!((s.as_u16(), v["devices"].as_array().unwrap().len()), (200, 0));
+        assert_eq!(raw(&rig.phone, signed(&rig, &k, &id, "GET", "/api/state", None, "nonce00000004")).await.0, 401);
+        // a phone can also leave by itself
+        let (k2, id2) = pair_a_phone(&rig).await;
+        assert_eq!(raw(&rig.phone, signed(&rig, &k2, &id2, "POST", "/api/remote/disconnect", None, "nonce00000005")).await.0, 200);
+        assert!(rig.remote.devices().is_empty());
+    }
+
+    #[tokio::test]
+    async fn phone_listener_serves_the_pwa_and_the_desktop_one_does_not_inject_anything() {
+        let rig = remote_rig();
+        let (s, h, v) = raw(&rig.phone, Request::builder().uri("/").body(Body::empty()).unwrap()).await;
+        let html = v.as_str().unwrap();
+        assert_eq!(s, 200);
+        assert!(html.contains(r#"rel="manifest""#) && html.contains("remote-flag.js") && html.contains("apple-touch-icon"), "{html}");
+        assert_eq!(h.get("x-frame-options").unwrap(), "DENY");
+        // the desktop one is the plain page
+        let (_, _, v) = raw(&rig.desktop, Request::builder().uri("/").header("host", "127.0.0.1:8787").body(Body::empty()).unwrap()).await;
+        assert!(!v.as_str().unwrap().contains("remote-flag.js"));
+        // CORS preflight for the Android app
+        let (s, h, _) = raw(&rig.phone, Request::builder().method("OPTIONS").uri("/api/state").header("origin", "http://tauri.localhost").body(Body::empty()).unwrap()).await;
+        assert_eq!(s, 204);
+        assert_eq!(h.get("access-control-allow-origin").unwrap(), "*");
+        // the desktop listener still refuses a LAN-looking Host (DNS rebinding guard)
+        let (s, _, _) = raw(&rig.desktop, Request::builder().uri("/api/state").header("host", "192.168.1.50:8787").body(Body::empty()).unwrap()).await;
+        assert_eq!(s, 403);
+        let _ = unb64("AA");
+    }
+
+    #[tokio::test]
+    async fn too_many_requests_from_one_address_are_cut_off() {
+        let rig = remote_rig();
+        let mut last = StatusCode::OK;
+        for _ in 0..620 {
+            last = raw(&rig.phone, Request::builder().uri("/r/ping").body(Body::empty()).unwrap()).await.0;
+        }
+        assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
     }
 
     #[test]

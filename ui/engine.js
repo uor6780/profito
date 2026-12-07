@@ -21,7 +21,9 @@ function Engine() {
 
   /* ───────── commands (HTTP) ───────── */
   /* every call carries X-Profito: 1 (the daemon requires it for anything that moves money or shows secrets) */
-  E.api = (method, path, body) => fetch(path, { method, headers: { "Content-Type": "application/json", "X-Profito": "1" }, body: body === undefined ? undefined : JSON.stringify(body) })
+  /* on the phone remote every call is signed with the device key instead (remote.js) */
+  const remote = () => window.PFRemote && window.PFRemote.active();
+  E.api = (method, path, body) => (remote() ? window.PFRemote.signedFetch(method, path, body) : fetch(path, { method, headers: { "Content-Type": "application/json", "X-Profito": "1" }, body: body === undefined ? undefined : JSON.stringify(body) }))
     .then(async (r) => { let d = {}; try { d = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, data: d, error: r.ok ? null : (d.error || "Error " + r.status) }; })
     .catch(() => ({ ok: false, status: 0, data: {}, error: "Sin conexión con Profito" }));
   const post = (path, body) => E.api("POST", path, body);
@@ -98,13 +100,14 @@ function Engine() {
 
   /* ───────── connection: WebSocket with automatic reconnect ───────── */
   let ws, retry = 0, first;
+  E.stop = () => { E.stopped = true; try { ws && ws.close(); } catch (_) {} };
   E.connect = () => {
     first = first || new Promise((res) => { E._first = res; });
     const open = () => {
-      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+      ws = new WebSocket(remote() ? window.PFRemote.wsUrl() : (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
       ws.onopen = () => { retry = 0; E.connected = true; E.everConnected = true; E.disconnected = false; E.emit("mgr"); };
       ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } onMessage(m); if (m.t === "snapshot" && E._first) { E._first(); E._first = null; } };
-      ws.onclose = () => { E.connected = false; E.disconnected = true; E.emit("mgr"); setTimeout(open, Math.min(5000, 800 * ++retry)); };
+      ws.onclose = () => { if (E.stopped) return; E.connected = false; E.disconnected = true; E.emit("mgr"); setTimeout(open, Math.min(5000, 800 * ++retry)); };
       ws.onerror = () => ws.close();
     };
     open(); return first;

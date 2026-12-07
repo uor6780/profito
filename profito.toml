@@ -104,3 +104,15 @@ port = 8787
 
 [storage]
 # data_dir = "~/Library/Application Support/Profito"   # SQLite database + wallet.enc. Default: the OS data folder
+
+[remote]
+# Phone as a remote (iPhone + Android, no Profito servers). Nothing listens on your network until you switch on
+# "Conectar móvil" in the app (menu > the phone icon). Pairing = scan a QR; see docs/REMOTO.md and SECURITY.md.
+# enabled = false              # true = start the phone listener at launch (headless / VPS)
+# port = 8788                  # the phone listener (the desktop UI stays on server.port, loopback only)
+# bind = "0.0.0.0"             # which interface the phone listener uses
+# public_url = "https://profito.example.com"   # what phones should open, when the LAN address is not it (VPS, Tailscale, tunnel)
+# pairing_secs = 120           # how long a pairing QR is valid
+# max_devices = 5
+# computer_name = "Mi ordenador"   # shown on the phone as "Conectado a ..."
+# client_ip_header = "cf-connecting-ip"   # behind a Cloudflare Tunnel / reverse proxy on this machine: where the real client address is

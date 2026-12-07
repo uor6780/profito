@@ -11,7 +11,7 @@ const menu = $("#menu"), av = $("#avatar");
 const closeMenu = () => { menu.hidden = true; av.setAttribute("aria-expanded", "false"); };
 av.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; av.setAttribute("aria-expanded", String(!menu.hidden)); };
 document.addEventListener("click", closeMenu); document.addEventListener("keydown", (e) => e.key === "Escape" && closeMenu());
-const GO = { add: () => F.add(), out: () => F.withdraw(), moves: () => F.moves(), wallet: () => F.wallet(), usage: () => F.usage(), adv: () => F.adv(), help: F.help };
+const GO = { add: () => F.add(), out: () => F.withdraw(), moves: () => F.moves(), wallet: () => F.wallet(), usage: () => F.usage(), adv: () => F.adv(), help: F.help, pc: () => F.pair() };
 $$("[data-go]", menu).forEach((b) => b.onclick = () => GO[b.dataset.go]());
 $("#bal").onclick = F.cash;
 $("#pill").onclick = () => F.control();
@@ -62,7 +62,9 @@ if (PF.LIVE) {
     S.running = true; V.all(); V.away();
     if (!booted) { booted = true; V.mountChart(); PF.afterBoot && PF.afterBoot(); } else V.loadChart();
   });
-  E.connect();
+  if (PF.REMOTE) {                                 /* the phone: pair first (QR fragment) if needed, then connect with signed requests */
+    window.PFRemote.boot().then((r) => { if (r.ok) E.connect(); else F.remoteSetup(r.error); });
+  } else E.connect();
 } else {
   $("#feed").hidden = true; $("#chart").hidden = true; V.all(); V.away();
 }
