@@ -5,7 +5,7 @@
  *   trs(text)                           translates TEXT THE DAEMON SENT (feed rows, errors, notes). It matches exact keys and
  *                                       also keys with {placeholders} against the rendered sentence ("Already 4 coins open").
  *
- * Languages are plain files: ui/i18n/<code>.json = { "_name": "Español", "_locale": "es-ES", ...number format..., "English text": "Texto" }.
+ * Languages are plain files: ui/i18n/<code>.json = { "_name": "Deutsch", "_locale": "de-DE", ...number format..., "English text": "Text" }.
  * Adding a language = adding one such file (copy en.json, translate the values). The daemon lists the folder (GET /api/lang).
  * The chosen language lives in profito.toml ([ui] language) and is cached in localStorage so the first paint is already right.
  * Changing it reloads the page (every sheet and row is rebuilt in the new language). English is the default whatever the system language is. */

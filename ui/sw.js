@@ -1,5 +1,5 @@
 /* Profito phone remote: service worker (only registered on HTTPS or localhost; a plain-HTTP home network cannot use one).
- * It keeps the app shell so the page opens instantly and says "No encuentro tu ordenador" instead of a browser error offline.
+ * It keeps the app shell so the page opens instantly and says "I cannot find your computer" instead of a browser error offline.
  * It never touches /api/, /ws or /r/: money and state always come live from the computer, and nothing signed is ever cached. */
 const CACHE = "profito-shell-v1";
 self.addEventListener("install", (e) => { self.skipWaiting(); });

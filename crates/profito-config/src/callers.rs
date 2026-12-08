@@ -35,7 +35,7 @@ pub const CALLERS_HEADER: &str = "\
 # Who the buyer agent listens to: public Solana wallets of consistently profitable memecoin traders.
 #
 # THIS LIST IS TUNABLE. Add, remove or switch off (enabled = false) any entry, here or in
-# Ajustes avanzados > Wallets de traders. Changes are picked up without a restart.
+# Advanced settings > Trader wallets. Changes are picked up without a restart.
 #
 # Rules for the shipped list:
 #  * only addresses that are already public on a leaderboard, identified by their on-chain / public handle

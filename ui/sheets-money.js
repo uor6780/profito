@@ -276,7 +276,7 @@ F.sellCoin = (id) => {
       const r = await E.sell(p); if (r.ok) { if (sheet.isOpen()) sheet.close(); const t = r.trade; toast(t ? tr("{coin} sold · you receive {amt} ({net} net)", { coin: p.coin.t, amt: usd(t.proceeds != null ? t.proceeds : t.cost + t.usd), net: A.susd(t.usd) }) : tr("{coin} sold", { coin: p.coin.t })); } else { go.disabled = false; go.textContent = tr("Sell {coin}", { coin: p.coin.t }); if (sheet.isOpen()) showErr(b, r.status === 409 ? tr("It is already being sold.") : r.error); else toast(tr("Could not sell: {err}", { err: trs(r.error) })); } }); } });
 };
 
-/* ═════════════ Activity (from the database) · recibo · venta ═════════════ */
+/* ═════════════ Activity (from the database) · receipt · sale ═════════════ */
 F.moves = async (flt = "all") => {
   if (!F._mv || flt === "all" && !F._mvFresh) { loading(tr("Activity")); const r = await E.api("GET", "/api/movements"); F._mv = r.ok ? r.data.items : []; F._mvFresh = true; setTimeout(() => (F._mvFresh = false), 5000); }
   const oldest = Math.min(Date.now(), ...F._mv.map((m) => m.ts)) - 1;      /* the simulated starting deposit is the oldest row, never pinned above newer ones */

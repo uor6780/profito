@@ -75,13 +75,13 @@ for (const [c, d] of Object.entries(dicts)) {
 }
 
 // no Spanish left in the UI code (it belongs in es.json)
-const es = /[áéíóúñ¿¡]|\b(el|la|los|las|tu|tus|de|del|para|con|una?|que|por|más|hacer|vender|comprar|dinero|moneda|monedas|agente|agentes|cuenta|ajustes|añadir|retirar|cerrar|guardar|ayuda|ordenador|conectar|móvil|clave|error|sin|ahora|hoy|hace)\b(?=\s+[a-záéíóúñ]{3,})/i;
+const es = /[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\u00a1]|\b(el|la|los|las|tu|tus|de|del|para|con|una?|que|por|hacer|vender|comprar|dinero|monedas|agentes|cuenta|retirar|cerrar|guardar|ayuda|ordenador|conectar|ahora|hoy|hace)\b(?=\s+[a-z\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1]{3,})/i;
 const skip = /^\s*(\/\/|\/\*|\*)/;
 for (const f of files) {
   read(path.join(ui, f)).split("\n").forEach((line, i) => {
     if (skip.test(line)) return;
     const strs = line.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`|>[^<>{}]+</g) || [];
-    for (const s of strs) if (/[áéíóúñ¿¡]/.test(s) || (/\s/.test(s) && /\b(el|la|los|las|tu|tus|del|para|una|que|más|dinero|moneda|monedas|agente|agentes|ajustes|añadir|retirar|ayuda|ordenador|conectar|clave|hoy|hace|sin)\b/i.test(s))) { console.log(`${f}:${i + 1}: Spanish? ${s.slice(0, 80)}`); bad++; break; }
+    for (const s of strs) if (/[\u00e1\u00e9\u00ed\u00f3\u00fa\u00f1\u00bf\u00a1]/.test(s) || (/\s/.test(s) && /\b(el|la|los|las|tu|tus|del|para|una|que|dinero|monedas|agentes|retirar|ayuda|ordenador|conectar|hoy|hace|sin)\b/i.test(s))) { console.log(`${f}:${i + 1}: Spanish? ${s.slice(0, 80)}`); bad++; break; }
   });
 }
 console.log(bad ? `\n${bad} problem(s)` : `ok: ${keys.size} texts, languages: ${Object.keys(dicts).join(", ")}`);

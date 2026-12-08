@@ -10,7 +10,7 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), ver
 - **Languages:** a tiny JSON dictionary layer (`ui/i18n/<code>.json`, no dependencies). Spanish is fully translated; adding a language is one file (copy `en.json`, translate, `node scripts/i18n.mjs` checks keys and placeholders). Picker in Advanced settings > Language (also on the welcome sheet), saved in `[ui] language` of `profito.toml` (`GET/POST /api/lang`); the number, currency and date formats follow the language file. The tray menu follows it too.
 - **Notice:** "The AI can make mistakes sometimes." is always visible in the footer.
 - **Cleanup:** the unused ghost mock sheets (`sheets-setup.js`, most of `sheets-app.js`, the dead sheets of `sheets.js`) are removed; the chart shows your local time zone instead of Madrid.
-- `docs/REMOTO.md` is now `docs/REMOTE.md` (English).
+- `docs/REMOTE.md` is now `docs/REMOTE.md` (English).
 
 ## [0.2.2] - free stack
 - **Jupiter:** moved from the retiring `lite-api.jup.ag` to the free `api.jup.ag/swap/v1` (old configs are rewritten automatically). Optional FREE key via `JUPITER_API_KEY` (`solana.jupiter_api_key_env`). Requests never carry a platform fee, referral account or Jito tip, and a quote that includes a platform fee is refused. At most ~1 request/s (0,5/s without a key), identical quotes cached for 2 s. All swap guards unchanged (tx parsing, simulation, balance deltas, tx_lock).
@@ -22,17 +22,17 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), ver
 ## [0.2.1]
 
 ### Final UX pass (12 fixes from the first-time-user test)
-- **First run:** reloading or closing the setup now resumes it (wallet created -> step 3 "IA y datos"); "Configurar Profito" is in the menu while setup is pending. Until setup is done (or "Solo probar" is chosen) the page shows the empty state (0 $, no feed, no chart) and a brand-new install does not trade at all; with `--simulated` the data is labelled DEMO. Step 3 has a single "Continuar"; step 4 has "Ya he enviado el dinero" / "Más tarde" and the final screen says "Esperando tu dinero" when the wallet has no USDC.
+- **First run:** reloading or closing the setup now resumes it (wallet created -> step 3 "AI and data"); "Set up Profito" is in the menu while setup is pending. Until setup is done (or "Just try it" is chosen) the page shows the empty state (0 $, no feed, no chart) and a brand-new install does not trade at all; with `--simulated` the data is labelled DEMO. Step 3 has a single "Continuar"; step 4 has "I have sent the money" / "Later" and the final screen says "Waiting for your money" when the wallet has no USDC.
 - **Chart:** the "%" mode re-bases the series (0 % = first candle) so axis, last-price tag and legend agree; long ranges with little history use smaller candles instead of one giant one.
-- **Conectar móvil:** Cancelar / × / Esc while pairing stops the pairing and, if no phone is paired, the LAN listener. A visible "Móvil activado" switch (pairing sheet, device list, Ajustes avanzados) turns it off; the title-bar button shows "Móvil activado · sin conectar". Reachable from the menu on narrow windows.
-- **Paper mode:** Retirar is hidden (menu, Tu dinero, Vender todo result) and the sheet explains "Modo papel: el dinero es simulado, no hay nada que retirar".
-- **Numbers:** one source for sales (the daemon rounds paid / received / net to cents, net = received - paid); toast, receipt, list and Movimientos agree; 2 decimals and comma decimals everywhere (Uso, inputs).
-- **Layout:** padding/clipping fixes in Ajustes avanzados and Uso; agent status dots no longer clipped.
-- **Control:** Suave | Medio | Fuerte with one line per level.
-- **Paused:** repeated "No compra X · Agentes en pausa" rows collapse into one "En pausa" line (daemon + page); Uso opens without a back arrow and is no longer duplicated in Ajustes.
-- **Plain Spanish:** strategy and connection sheets use everyday words; RPC / rug / holder / stop móvil / Token-2022 only inside "Avanzado" expanders.
-- **Traders:** generated SVG avatars (never initials); removing asks for confirmation; toggles give feedback with "Deshacer" and update the counts.
-- **Movimientos:** CSV export confirms (download or clipboard in the desktop app); the simulated deposit is the oldest row. **Registro** shows the agents' activity in Spanish (technical log under "Avanzado").
+- **Connect phone:** Cancel / × / Esc while pairing stops the pairing and, if no phone is paired, the LAN listener. A visible "Phone enabled" switch (pairing sheet, device list, Advanced settings) turns it off; the title-bar button shows "Phone enabled · not connected". Reachable from the menu on narrow windows.
+- **Paper mode:** Withdraw is hidden (menu, Your money, Sell all result) and the sheet explains "Paper mode: the money is simulated, there is nothing to withdraw".
+- **Numbers:** one source for sales (the daemon rounds paid / received / net to cents, net = received - paid); toast, receipt, list and Activity agree; 2 decimals and comma decimals everywhere (Usage, inputs).
+- **Layout:** padding/clipping fixes in Advanced settings and Usage; agent status dots no longer clipped.
+- **Control:** Mild | Medium | Strong with one line per level.
+- **Paused:** repeated "Not buying X · Agents paused" rows collapse into one "Paused" line (daemon + page); Usage opens without a back arrow and is no longer duplicated in Settings.
+- **Plain wording:** strategy and connection sheets use everyday words; RPC / rug / holder / mobile stop / Token-2022 only inside "Avanzado" expanders.
+- **Traders:** generated SVG avatars (never initials); removing asks for confirmation; toggles give feedback with "Undo" and update the counts.
+- **Activity:** CSV export confirms (download or clipboard in the desktop app); the simulated deposit is the oldest row. **Log** shows the agents' activity in plain language (technical log under "Avanzado").
 - **Mobile:** tap targets >= 44 px, footer no longer wraps.
 
 ## [0.2.0]
@@ -40,21 +40,21 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com), ver
 ### M5: server, phone, Android
 - **Headless / VPS:** `profito --headless` keeps the wallet in the encrypted file (Argon2id + XChaCha20-Poly1305), with the passphrase from `--passphrase-stdin`, a secret file (`PROFITO_WALLET_PASSPHRASE_FILE`) or the environment; binds to `127.0.0.1` unless `--bind` is given. New `profito healthcheck` and `profito pair`.
 - **Docker:** multi-stage `Dockerfile` (distroless, non-root, volumes for config and data, healthcheck), hardened `docker-compose.yml`, CI job publishing `ghcr.io/<owner>/profito` for amd64 and arm64. Guide: `docs/VPS.md`.
-- **Phone as a remote (iPhone + Android), no Profito servers:** "Conectar móvil" shows a QR (LAN address + one-time token in the URL fragment); the phone opens the same UI in a remote layout ("Conectado a tu ordenador"), installable as a PWA. The LAN listener exists only while the feature is on, serves a signed allow-list (state, pause, resume, sell, sell all, risk) and refuses withdrawals, live-mode switch and recovery phrase. Pairing with mutual proof, per-request HMAC signing with replay protection, rate limits, device list and instant revoke. Threat model in `SECURITY.md`; away-from-home guide (Tailscale / Cloudflare Tunnel) in `docs/REMOTO.md`.
+- **Phone as a remote (iPhone + Android), no Profito servers:** "Connect phone" shows a QR (LAN address + one-time token in the URL fragment); the phone opens the same UI in a remote layout ("Connected to your computer"), installable as a PWA. The LAN listener exists only while the feature is on, serves a signed allow-list (state, pause, resume, sell, sell all, risk) and refuses withdrawals, live-mode switch and recovery phrase. Pairing with mutual proof, per-request HMAC signing with replay protection, rate limits, device list and instant revoke. Threat model in `SECURITY.md`; away-from-home guide (Tailscale / Cloudflare Tunnel) in `docs/REMOTE.md`.
 - **Android:** `apps/mobile` (Tauri 2) is the remote client; CI job builds and signs the `.apk` from keystore secrets (by name only). Not built locally.
-- Fixes: a sale that nets a loss no longer says "asegura +-12 %" (it says "sale con pérdida de X % neto", also in the trade sheet); the phone's pair sheet names your computer instead of "este móvil".
+- Fixes: a sale that nets a loss no longer says "locks in +-12 %" (it says "sells at a loss of X % net", also in the trade sheet); the phone's pair sheet names your computer instead of "this phone".
 
 ## [0.1.0]
 
 ### M4: desktop app, updates, setup
-- Desktop app (Tauri 2) with the daemon in-process: tray (Abrir, Pausar/Reanudar, Salir), runs in the background, single instance, optional start at login, macOS overlay title bar as in the v4.0 design.
+- Desktop app (Tauri 2) with the daemon in-process: tray (Open, Pause/Resume, Quit), runs in the background, single instance, optional start at login, macOS overlay title bar as in the v4.0 design.
 - Auto-update with the Tauri updater against GitHub Releases `latest.json`; the page only learns about it through the daemon (`/api/app`).
 - CI: `ci.yml` (build, test, clippy, desktop check) and `release.yml` (macOS arm64 + x64, Windows, Linux installers, updater artifacts, SHA-256 checksums, build attestations). Android is planned for M5.
-- First-run flow made real end to end: wallet, AI key (validated with a cheap call), data (free by default, optional Helius key validated before saving), add money (address, QR, external on-ramp link), "Configurando" checklist, agents start in paper mode.
+- First-run flow made real end to end: wallet, AI key (validated with a cheap call), data (free by default, optional Helius key validated before saving), add money (address, QR, external on-ramp link), "Setting up" checklist, agents start in paper mode.
 - README, SECURITY, CONTRIBUTING, technical guide moved to `docs/TECHNICAL.md`.
 
 ### M3: real callouts
-- On-chain tracking of curated public trader wallets, anti-rug checks, herding mitigation, hot-reloaded settings, Typesafe key and usage cap, Ajustes avanzados.
+- On-chain tracking of curated public trader wallets, anti-rug checks, herding mitigation, hot-reloaded settings, Typesafe key and usage cap, Advanced settings.
 
 ### M2: real money (opt-in)
 - Local wallet (BIP39, keychain / encrypted file), Jupiter swaps with signing guard, simulation, hard limits, withdrawals, movements.

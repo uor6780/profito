@@ -94,7 +94,7 @@ const plain = (r) => { const c = r.coin && r.coin.t, tn = r.trader && r.trader.h
     case "info": return `${r.title ? trs(r.title) : tr("Notice")}${r.sub ? ": " + trs(r.sub) : ""}`;
     default: return null; } };
 F.logs = async () => {
-  const paused = (r) => r.kind === "info" && (/^(Paused|En pausa)$/.test(r.title || "") || (/^(Not buying|No compra) /.test(r.title || "") && /paus/i.test(r.sub || "")));
+  const paused = (r) => r.kind === "info" && (/^Paused$/.test(r.title || "") || (/^Not buying /.test(r.title || "") && /paus/i.test(r.sub || "")));
   const lines = []; let lastP = false;
   E.feed.filter((r) => r.kind !== "watch").slice(0, 160).forEach((r) => { if (paused(r)) { if (!lastP) lines.push([hhmm(r.ts), who(r.agent), tr("Paused: not buying anything new until you resume.")]); lastP = true; return; } lastP = false; const m = plain(r); if (m) lines.push([hhmm(r.ts), who(r.agent), m]); });
   sheet.open({ title: tr("Activity log"), back: F.adv, body: lines.length ? `<ul class="logs">${lines.map(([t, a, m]) => `<li><time>${esc(t)}</time><b>${esc(a)}</b><span>${esc(m)}</span></li>`).join("")}</ul>` : `<p class="hint">${tr("No activity yet. When a trader calls a coin, you will see it here.")}</p>`,

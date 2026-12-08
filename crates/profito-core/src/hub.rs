@@ -296,7 +296,7 @@ impl Hub {
         s.feed(row, &tx)
     }
 
-    /// While the agents are paused every callout would add a "no compra" row; keep a single "Paused" note instead.
+    /// While the agents are paused every callout would add a "Not buying" row; keep a single "Paused" note instead.
     pub fn push_paused_note(&self) {
         let mut s = self.lock();
         if s.feed.front().is_some_and(|r| r.kind == "info" && r.title.as_deref() == Some("Paused")) {

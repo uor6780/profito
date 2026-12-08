@@ -22,7 +22,7 @@ const desktop = (m, p, b) => fetch(`http://127.0.0.1:${desktopPort}${p}`, { meth
   r = await R.signedFetch("GET", "/api/state"); assert.strictEqual(r.status, 200); const st = await j(r); assert.ok(st.status && st.meta, "state"); console.log("state ok, mode =", st.meta.mode, "cash =", Math.round(st.status.cash));
   r = await R.signedFetch("POST", "/api/pause"); assert.strictEqual(r.status, 200);
   r = await R.signedFetch("POST", "/api/resume"); assert.strictEqual(r.status, 200);
-  r = await R.signedFetch("POST", "/api/risk", { level: "suave" }); assert.strictEqual(r.status, 200);
+  r = await R.signedFetch("POST", "/api/risk", { level: "mild" }); assert.strictEqual(r.status, 200);
   r = await R.signedFetch("POST", "/api/risk", { level: "medio" }); assert.strictEqual(r.status, 200);
   console.log("pause / resume / risk ok");
   // 5. sensitive things are blocked even with a valid signature
@@ -32,11 +32,11 @@ const desktop = (m, p, b) => fetch(`http://127.0.0.1:${desktopPort}${p}`, { meth
   console.log("withdraw / live mode / phrase / wallet: blocked (403 desktop_only)");
   // 6. replay and tampering, with raw requests built from the phone's stored credentials
   const c = JSON.parse(mem["profito.remote"]), K = R.unb64u(c.k), ts = Date.now(), nonce = R.hex(crypto.getRandomValues(new Uint8Array(12)));
-  const raw = (path, body, n = nonce, t = ts) => fetch(origin + path, { method: "POST", headers: { "Content-Type": "application/json", "X-P-Device": c.id, "X-P-Ts": String(t), "X-P-Nonce": n, "X-P-Sig": R.b64u(R.proof(K, R.canonical("POST", "/api/risk", t, n, JSON.stringify({ level: "suave" })))) }, body });
-  assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "suave" }))).status, 200);
-  assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "suave" }))).status, 401, "the same signed request twice = replay");
+  const raw = (path, body, n = nonce, t = ts) => fetch(origin + path, { method: "POST", headers: { "Content-Type": "application/json", "X-P-Device": c.id, "X-P-Ts": String(t), "X-P-Nonce": n, "X-P-Sig": R.b64u(R.proof(K, R.canonical("POST", "/api/risk", t, n, JSON.stringify({ level: "mild" })))) }, body });
+  assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "mild" }))).status, 200);
+  assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "mild" }))).status, 401, "the same signed request twice = replay");
   assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "fuerte" }), R.hex(crypto.getRandomValues(new Uint8Array(12))))).status, 401, "body changed after signing");
-  assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "suave" }), R.hex(crypto.getRandomValues(new Uint8Array(12))), ts - 5 * 60 * 1000)).status, 401, "5 minutes old");
+  assert.strictEqual((await raw("/api/risk", JSON.stringify({ level: "mild" }), R.hex(crypto.getRandomValues(new Uint8Array(12))), ts - 5 * 60 * 1000)).status, 401, "5 minutes old");
   console.log("replay, tampered body and stale timestamp refused");
   // 7. a clock 5 minutes off is corrected by the server time header
   const skewed = await fetch(origin + "/r/ping"); const srv = +skewed.headers.get("x-p-time"); assert.ok(Math.abs(srv - Date.now()) < 5000, "x-p-time");

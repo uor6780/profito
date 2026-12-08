@@ -12,12 +12,12 @@ for (const kl of [1, 32, 64, 100]) {
   assert.strictEqual(R.hex(R.hmac(k, m)), crypto.createHmac("sha256", k).update(m).digest("hex"), "hmac key " + kl);
 }
 const K = Uint8Array.from({ length: 32 }, (_, i) => i);
-const msg = R.canonical("POST", "/api/risk", 1700000000000, "abcdef0123456789", '{"level":"suave"}');
+const msg = R.canonical("POST", "/api/risk", 1700000000000, "abcdef0123456789", '{"level":"mild"}');
 const token = Uint8Array.from({ length: 16 }, (_, i) => 100 + i);
 const v = {
   k_b64: R.b64u(K), sk_b64: R.b64u(R.sha256(K)), canonical: msg, proof_b64: R.b64u(R.proof(K, msg)),
   token_b64: R.b64u(token), name: "iPhone", pair_mac_b64: R.b64u(R.hmac(token, T(`pair1\niPhone\n${R.b64u(R.sha256(K))}`))),
-  reply_mac_b64: R.b64u(R.hmac(token, T("ok1\n0011223344556677\nMacBook de casa"))),
+  reply_mac_b64: R.b64u(R.hmac(token, T("ok1\n0011223344556677\nMacBook at home"))),
 };
 const file = path.join(__dirname, "remote-vectors.json");
 if (process.argv.includes("--write")) fs.writeFileSync(file, JSON.stringify(v, null, 2) + "\n");

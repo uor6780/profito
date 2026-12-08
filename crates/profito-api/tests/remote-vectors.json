@@ -1,10 +1,10 @@
 {
   "k_b64": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
   "sk_b64": "Yw3NKWbEM2aRElRIu7JbT_QSpJxzLbLIq8G4WBvXEN0",
-  "canonical": "PROFITO1\nPOST\n/api/risk\n1700000000000\nabcdef0123456789\n0377deea86a16aacda97c91d54c40b2d78629bbe045f907993a2429fb906e6b7",
-  "proof_b64": "hYo-XH31FUcHA78tBFHTI9NLT5OFqFc3tIlfGXHyQBU",
+  "canonical": "PROFITO1\nPOST\n/api/risk\n1700000000000\nabcdef0123456789\n97973eb9ad35106ca472ae24a44a4f24fad2415c7238adf127e3c6114f20c247",
+  "proof_b64": "nDIyQYlgg61d3xd3Qy-zGDdRJJyjTo5FD2cuAgb22jw",
   "token_b64": "ZGVmZ2hpamtsbW5vcHFycw",
   "name": "iPhone",
   "pair_mac_b64": "s-JPlEZKH5Mu1vQH7_HTdl4piKvl3Oh2pLs5uZLFtiM",
-  "reply_mac_b64": "j40fV9S9XLWsRhDnI81egPOdLPsGhLeZBHQ0ptCDz0Y"
+  "reply_mac_b64": "ZjaKC95Mw35f2-LXM3uP3PX-_a-coESxjaq15cNPv9g"
 }

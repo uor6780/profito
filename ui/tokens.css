@@ -1,4 +1,4 @@
-/* v3.0 · Agentes — design tokens. Single source for colour, type, space, shape, motion. */
+/* v3.0 · Agents — design tokens. Single source for colour, type, space, shape, motion. */
 :root {
   /* colour — pure black / white + brand yellow (primary actions only) */
   --c-bg: #000000;

@@ -404,14 +404,14 @@ impl Default for SolanaCfg {
     }
 }
 
-/// Limits for REAL trading. Live mode itself is switched on in the app (Ajustes avanzados), never in this file.
+/// Limits for REAL trading. Live mode itself is switched on in the app (Advanced settings), never in this file.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct LiveCfg {
     /// Slippage tolerated on a normal buy / sell, in basis points.
     pub buy_slippage_bps: u32,
     pub sell_slippage_bps: u32,
-    /// Slippage tolerated when leaving in a hurry (rug, stale coin, "Vender todo").
+    /// Slippage tolerated when leaving in a hurry (rug, stale coin, "Sell all").
     pub exit_slippage_bps: u32,
     /// A buy is refused if Jupiter reports a price impact above this fraction.
     pub max_price_impact_pct: f64,

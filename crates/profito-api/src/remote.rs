@@ -844,7 +844,7 @@ mod tests {
     pub(crate) fn clocked(cfg: RemoteCfg) -> (Arc<Remote>, Arc<AtomicU64>) {
         let t = Arc::new(AtomicU64::new(1_700_000_000_000));
         let t2 = t.clone();
-        (Remote::with_clock(None, cfg, "MacBook de casa".into(), Box::new(move || t2.load(Ordering::SeqCst))), t)
+        (Remote::with_clock(None, cfg, "MacBook at home".into(), Box::new(move || t2.load(Ordering::SeqCst))), t)
     }
     fn vectors() -> Value {
         serde_json::from_str(include_str!("../tests/remote-vectors.json")).unwrap()
@@ -856,13 +856,13 @@ mod tests {
         let s = |k: &str| v[k].as_str().unwrap().to_string();
         let k: [u8; 32] = unb64(&s("k_b64")).unwrap().try_into().unwrap();
         assert_eq!(b64(&sha256(&k)), s("sk_b64"));
-        let msg = canonical("POST", "/api/risk", "1700000000000", "abcdef0123456789", br#"{"level":"suave"}"#);
+        let msg = canonical("POST", "/api/risk", "1700000000000", "abcdef0123456789", br#"{"level":"mild"}"#);
         assert_eq!(msg, s("canonical"));
         assert_eq!(b64(&make_proof(&k, &msg)), s("proof_b64"));
         assert!(check_proof(&sha256(&k), &msg, &unb64(&s("proof_b64")).unwrap()));
         let token = unb64(&s("token_b64")).unwrap();
         assert_eq!(b64(&pair_mac(&token, "iPhone", &s("sk_b64"))), s("pair_mac_b64"));
-        assert_eq!(b64(&pair_reply_mac(&token, "0011223344556677", "MacBook de casa")), s("reply_mac_b64"));
+        assert_eq!(b64(&pair_reply_mac(&token, "0011223344556677", "MacBook at home")), s("reply_mac_b64"));
     }
 
     #[test]
@@ -904,7 +904,7 @@ mod tests {
 
     #[test]
     fn clean_text_drops_markup_and_control_chars() {
-        assert_eq!(clean_text("  <b>iPhone</b> de Ana\u{7} ", 40).as_deref(), Some("biPhone/b de Ana"));
+        assert_eq!(clean_text("  <b>iPhone</b> of Ana\u{7} ", 40).as_deref(), Some("biPhone/b of Ana"));
         assert_eq!(clean_text("<>", 10), None);
         assert_eq!(clean_text(&"x".repeat(100), 40).unwrap().len(), 40);
     }
@@ -925,7 +925,7 @@ mod tests {
         assert_eq!(secs, 120);
         let (id, reply) = phone_pair(&r, &token, "iPhone", &k).unwrap();
         // the computer proves it knew the token
-        assert_eq!(reply, b64(&pair_reply_mac(&unb64(&token).unwrap(), &id, "MacBook de casa")));
+        assert_eq!(reply, b64(&pair_reply_mac(&unb64(&token).unwrap(), &id, "MacBook at home")));
         assert_eq!(r.devices().len(), 1);
         assert_eq!(r.devices()[0].sk, b64(&sha256(&k)), "only the hash of the key is kept");
         assert_eq!(phone_pair(&r, &token, "iPhone", &[2u8; 32]), Err(PairError::NoPairing), "single use");
@@ -990,12 +990,12 @@ mod tests {
         assert_eq!(call(&r, &p, now - 61_000, "nonce00000003", "GET", "/api/state", ""), Err(AuthError::Stale { server_ms: now }));
         assert_eq!(call(&r, &p, now + 61_000, "nonce00000004", "GET", "/api/state", ""), Err(AuthError::Stale { server_ms: now }));
         // a proof made for one request does not open another (different path / body / method)
-        let proof = b64(&make_proof(&p.k, &canonical("POST", "/api/risk", &now.to_string(), "nonce00000005", br#"{"level":"suave"}"#)));
+        let proof = b64(&make_proof(&p.k, &canonical("POST", "/api/risk", &now.to_string(), "nonce00000005", br#"{"level":"mild"}"#)));
         let go = |m: &str, t: &str, b: &str, n: &str| r.authenticate("10.0.0.5", m, t, &p.id, &now.to_string(), n, &proof, b.as_bytes());
         assert_eq!(go("POST", "/api/risk", r#"{"level":"fuerte"}"#, "nonce00000005"), Err(AuthError::Unauthorized), "body changed");
-        assert_eq!(go("POST", "/api/sell_all", r#"{"level":"suave"}"#, "nonce00000005"), Err(AuthError::Unauthorized), "path changed");
-        assert_eq!(go("GET", "/api/risk", r#"{"level":"suave"}"#, "nonce00000005"), Err(AuthError::Unauthorized), "method changed");
-        assert!(go("POST", "/api/risk", r#"{"level":"suave"}"#, "nonce00000005").is_ok());
+        assert_eq!(go("POST", "/api/sell_all", r#"{"level":"mild"}"#, "nonce00000005"), Err(AuthError::Unauthorized), "path changed");
+        assert_eq!(go("GET", "/api/risk", r#"{"level":"mild"}"#, "nonce00000005"), Err(AuthError::Unauthorized), "method changed");
+        assert!(go("POST", "/api/risk", r#"{"level":"mild"}"#, "nonce00000005").is_ok());
         // unknown device
         let ghost = Phone { k: p.k, id: "ffffffffffffffff".into() };
         assert_eq!(call(&r, &ghost, now, "nonce00000009", "GET", "/api/state", ""), Err(AuthError::Unauthorized));

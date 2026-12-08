@@ -17,7 +17,7 @@
 //! * `POST /api/wallet/create` · `/confirm`  new phrase (shown once) then the confirmation quiz
 //! * `POST /api/wallet/import` · `/unlock` · `/reveal`   import a phrase · unlock (file storage) · guarded export
 //! * `GET  /api/money`                       on-chain SOL / USDC / coins
-//! * `POST /api/withdraw/prepare` · `/confirm`   Retirar, in two steps
+//! * `POST /api/withdraw/prepare` · `/confirm`   Withdraw, in two steps
 //! * `GET  /api/movements` · `/api/movements.csv`   history from the database
 //! * `GET/POST /api/settings`                RPC endpoint, limits shown read-only
 //! * `POST /api/mode`                        paper <-> live (live needs the explicit confirmation text)
@@ -349,7 +349,7 @@ mod tests {
         let clock = Arc::new(AtomicU64::new(1_700_000_000_000));
         let c2 = clock.clone();
         let rcfg = profito_config::RemoteCfg { public_url: Some("http://192.168.1.50:8788/".into()), ..Default::default() };
-        let remote = Remote::with_clock(Some(store), rcfg, "MacBook de casa".into(), Box::new(move || c2.load(Ordering::SeqCst)));
+        let remote = Remote::with_clock(Some(store), rcfg, "MacBook at home".into(), Box::new(move || c2.load(Ordering::SeqCst)));
         let desktop = router(engine.clone(), 8787, Some(dir.clone()), svc.clone(), admin.clone(), remote.clone());
         let phone = remote_router(engine.clone(), 8787, Some(dir), svc, admin, remote.clone());
         RemoteRig { desktop, phone, remote, engine, clock }
@@ -384,7 +384,7 @@ mod tests {
         let req = Request::builder().method("POST").uri("/r/pair").header("content-type", "application/json").body(Body::from(body.to_string())).unwrap();
         let (s, _, v) = raw(&rig.phone, req).await;
         assert_eq!(s, 200, "{v}");
-        assert_eq!(v["computer"], "MacBook de casa");
+        assert_eq!(v["computer"], "MacBook at home");
         (k, v["deviceId"].as_str().unwrap().to_string())
     }
 
@@ -421,9 +421,9 @@ mod tests {
         let (s, _, _) = raw(&rig.phone, signed(&rig, &k, &id, "POST", "/api/risk", Some(json!({"level": "fuerte"})), "nonce00000003")).await;
         assert_eq!(s, 200);
         let (s, _, v) = raw(&rig.phone, signed(&rig, &k, &id, "GET", "/api/remote/me", None, "nonce00000004")).await;
-        assert_eq!((s.as_u16(), v["computer"].clone()), (200, json!("MacBook de casa")));
+        assert_eq!((s.as_u16(), v["computer"].clone()), (200, json!("MacBook at home")));
         // a tampered body no longer matches its signature
-        let mut req = signed(&rig, &k, &id, "POST", "/api/risk", Some(json!({"level": "suave"})), "nonce00000005");
+        let mut req = signed(&rig, &k, &id, "POST", "/api/risk", Some(json!({"level": "mild"})), "nonce00000005");
         *req.body_mut() = Body::from(json!({"level": "fuerte"}).to_string());
         assert_eq!(raw(&rig.phone, req).await.0, 401);
     }
@@ -720,14 +720,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("profito-lang-test-{}-{}", std::process::id(), profito_core::now_ms()));
         std::fs::create_dir_all(dir.join("i18n")).unwrap();
         assert_eq!(admin::languages(None).len(), 1, "English is always there");
-        std::fs::write(dir.join("i18n/es.json"), r#"{"_name":"Español","Hello":"Hola"}"#).unwrap();
+        std::fs::write(dir.join("i18n/de.json"), r#"{"_name":"Deutsch","Hello":"Hallo"}"#).unwrap();
         std::fs::write(dir.join("i18n/fr.json"), r#"{"_name":"Français"}"#).unwrap();
         std::fs::write(dir.join("i18n/broken.json"), "not json").unwrap();
         std::fs::write(dir.join("i18n/NOPE.json"), r#"{"_name":"x"}"#).unwrap();
         std::fs::write(dir.join("i18n/nameless.json"), r#"{"a":"b"}"#).unwrap();
         let l = admin::languages(Some(&dir));
         let codes: Vec<&str> = l.iter().map(|x| x["code"].as_str().unwrap()).collect();
-        assert_eq!(codes, ["en", "es", "fr"], "English first, then by name");
+        assert_eq!(codes, ["en", "de", "fr"], "English first, then by name");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

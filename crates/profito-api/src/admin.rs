@@ -1,4 +1,4 @@
-//! Ajustes avanzados, Uso and the traders list: the settings endpoints of M3.
+//! Advanced settings, Usage and the traders list: the settings endpoints of M3.
 //! Everything that changes a setting is written to the real files (`profito.toml`, `callers.toml`) or to the database, and
 //! applied right away where it can be (strategy, callers, spending cap, AI key and model). Secrets are write-only:
 //! the AI key goes to the OS keychain (or the encrypted file) and no endpoint ever returns it.

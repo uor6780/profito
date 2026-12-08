@@ -34,7 +34,7 @@ fixed rule decides until next month.
 
 **Live mode is OFF by default and can only be turned on from the app**, never from a config file:
 Menu > Advanced settings > "Turn on real money...". You need a wallet first (Welcome sheet, or menu > Your wallet),
-then a confirmation sheet titled "Dinero real - la IA puede equivocarse" where you type `DINERO REAL`. The daemon then
+then a confirmation sheet titled "Real money · the AI can make mistakes" where you type `REAL MONEY`. The daemon then
 restarts the agents in live mode (Advanced settings > "Back to paper" goes back; sell open coins first).
 `profito --paper` ignores a saved live mode.
 
