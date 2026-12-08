@@ -160,7 +160,7 @@ impl TypesafeAdvisor {
                 };
                 let momentum = (score / 3.0).clamp(0.0, 1.0);
                 let buy = p_rug <= cfg.typesafe.max_rug_prob && momentum >= cfg.typesafe.min_momentum;
-                let summary = format!("AI: {} % scam chance · momentum {}/3", (p_rug * 100.0).round(), format!("{score:.1}"));
+                let summary = format!("AI: {} % scam chance · momentum {score:.1}/3", (p_rug * 100.0).round());
                 let v = Verdict { buy, reason: if buy { format!("{summary} · {}", rule.reason) } else { summary }, confidence: momentum * (1.0 - p_rug) };
                 let mut recent = self.recent.lock().unwrap_or_else(|e| e.into_inner());
                 recent.retain(|_, (t, _)| t.elapsed() < cooldown);

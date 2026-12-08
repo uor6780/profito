@@ -42,12 +42,12 @@ jobs:
         run: docker build -t profito:ci .
       - name: Smoke test the container (healthcheck + non-root + loopback-only Host)
         run: |
-          docker run -d --name p -p 127.0.0.1:18787:8787 profito:ci --simulated --paper
+          docker run -d --name profito-ci -p 127.0.0.1:18787:8787 profito:ci --simulated --paper
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:18787/api/health && break; sleep 1; done
           curl -fs http://127.0.0.1:18787/api/health
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.com' http://127.0.0.1:18787/api/health)" = 403
-          docker exec p /app/profito healthcheck
-          docker inspect -f '{{.Config.User}}' p | grep -q 65532
+          docker exec profito-ci /app/profito healthcheck
+          docker inspect -f '{{.Config.User}}' profito-ci | grep -q 65532
 
   desktop:
     name: desktop shell compiles (${{ matrix.os }})
@@ -71,6 +71,9 @@ jobs:
     name: dependency audit
     runs-on: ubuntu-22.04
     continue-on-error: true
+    permissions:
+      contents: read
+      checks: write
     steps:
       - uses: actions/checkout@v4
       - uses: rustsec/audit-check@v2

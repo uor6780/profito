@@ -505,7 +505,7 @@ impl Default for UiCfg {
 /// True for codes like `en`, `es`, `pt-BR`: a file name in `ui/i18n/`, never a path.
 pub fn is_language_code(c: &str) -> bool {
     let (a, b) = c.split_once('-').map_or((c, None), |(a, b)| (a, Some(b)));
-    (2..=3).contains(&a.len()) && a.bytes().all(|x| x.is_ascii_lowercase()) && b.map_or(true, |b| (2..=8).contains(&b.len()) && b.bytes().all(|x| x.is_ascii_alphanumeric()))
+    (2..=3).contains(&a.len()) && a.bytes().all(|x| x.is_ascii_lowercase()) && b.is_none_or(|b| (2..=8).contains(&b.len()) && b.bytes().all(|x| x.is_ascii_alphanumeric()))
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
