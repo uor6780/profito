@@ -1,0 +1,5 @@
+[advisories]
+ignore = [
+  # curve25519-dalek 4.1.3 (via ed25519-dalek): only the AVX-512 backend is affected, which needs nightly/--cfg or target-cpu=native; we build on stable with default flags. No patched release is reachable through ed25519-dalek yet.
+  "RUSTSEC-2026-0620",
+]
